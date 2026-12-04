@@ -29,13 +29,13 @@
 | 相枚举（方案 C，8 个材料类别） | `phase/Phase.java`（属性名 0.1.15 起为 `filling`，Java 侧沿用 Phase 命名；红石/元件不再是枚举值） |
 | 相行为总控（充入/实体化/凝固/冻结/融化/霜裂/火蔓延/冲水冲落） | `phase/PhaseHelper.java`（属性常量 `FILLING`；`washOut`/`canBeWashedOut` 为 0.2.5 充水冲落） |
 | 吸收门控唯一判定源（可替换填充相规则，0.1.17） | `PhaseHelper.canAcceptPhase` + `Phase.isReplaceableFilling()`；接受层/改写层/交互层一律委托它（防漂移，见 §3.7） |
-| 相材料格唯一判定源（0.2.6，四条组装路径共用） | `phase/PhaseAbsorption.java` 的 `cellOf`（返回 `Cell(kind, filling, element)`）+ `canAbsorbCell`（哪种格子用哪条门控）+ `absorbCell`（唯一写入源）。交互层 `BlockItemMixin`、改写层 `FillingPlacementMixin`、下落方块 `FallingBlockIntoWireMixin`、接受层 `PhaseCellReplaceMixin` 一律委托这三者，**不得再手写 wire/material/element 三分支**（见 §3.3.2） |
+| 相材料格唯一判定源（0.2.6，四条组装路径共用） | `phase/PhaseAbsorption.java` 的 `cellOf`（返回 `Cell(kind, filling, element)`）+ `canAbsorbCell`（哪种格子用哪条门控）——判定与门控唯一源；写入 = `AbsorptionWrite.writeHost`（吸收）/ `synthesize`（合成）/ `PhaseHelper.fillWithPhase`、`RedstoneBlocks.setRedstonePhase`（物品直写）。交互层 `BlockItemMixin`、改写层 `FillingPlacementMixin`、下落方块 `FallingBlockIntoWireMixin`、接受层 `PhaseCellReplaceMixin` 一律委托 `cellOf` + `canAbsorbCell`，**不得再手写 wire/material/element 三分支**（见 §3.3.2） |
 | 充水冲落的种类判定（实时，0.2.5） | `PhaseExtra.isWashable`；水侧入口在 `WaterloggedPhaseCapable.placeLiquid` |
 | 相容宿主标记接口 + 桶/流体默认方法 | `phase/PhaseCapable.java`（只实现熔岩分支）+ `phase/WaterloggedPhaseCapable.java`（含水宿主走原版含水默认实现）；传送门三件套由 `mixin/PortalPhaseCapableMixin.java` 接入基接口 |
 | 瞄准与直接挖相（含整格宿主/形状表宿主的命中判定） | `phase/PhaseTargeting.java` |
 | 状态级核心 mixin（流体态/光照/随机刻/破坏保留/邻居） | `mixin/BlockStateBaseMixin.java` |
 | 自带状态注入器（1.21.1+） | `state/PhaseStateRefresher.java` + `mixin/state/*` + `state/*Duck` |
-| 桶/放置/交互 mixin | `mixin/BucketItem*Mixin.java`、`mixin/BlockItemMixin.java`（0.2.6 起：相材料格/熔岩源/真实元件方块统一走 `PhaseAbsorption.cellOf`；宿主物品落位后由 `absorbCell` 写相/写表；元件装配不要求有玩家，且认命中格与落点格）；`mixin/PhaseCellReplaceMixin.java`（相材料格对相容宿主物品可替换；取代 0.2.2 的 `RedstoneWireReplaceMixin`）+ `mixin/FillingReplaceMixin`（接受层）+ `mixin/FillingPlacementMixin`（`Level.setBlock` 通用改写层，同样委托 `PhaseAbsorption`）；遮蔽宿主的熔岩分支在 `mixin/SlabLiquidMixin.java` + `mixin/HostPlaceLiquidMixin.java`（0.1.13，audit §4.3）。原 `BucketUseMixin`（0.1.13）、`PlacementMixin`（0.2.3：熔岩源 getStateForPlacement 改写并入统一捕获）已删除 |
+| 桶/放置/交互 mixin | `mixin/BucketItem*Mixin.java`、`mixin/BlockItemMixin.java`（0.2.6 起：相材料格/熔岩源/真实元件方块统一走 `PhaseAbsorption.cellOf`；宿主物品落位后由改写层 `AbsorptionWrite.writeHost` 写相/写表；元件装配不要求有玩家，且认命中格与落点格）；`mixin/PhaseCellReplaceMixin.java`（相材料格对相容宿主物品可替换；取代 0.2.2 的 `RedstoneWireReplaceMixin`）+ `mixin/FillingReplaceMixin`（接受层）+ `mixin/FillingPlacementMixin`（`Level.setBlock` 通用改写层，同样委托 `PhaseAbsorption`）；遮蔽宿主的熔岩分支在 `mixin/SlabLiquidMixin.java` + `mixin/HostPlaceLiquidMixin.java`（0.1.13，audit §4.3）。原 `BucketUseMixin`（0.1.13）、`PlacementMixin`（0.2.3：熔岩源 getStateForPlacement 改写并入统一捕获）已删除 |
 | 冻结接线 | `mixin/ServerLevelMixin.java`（`tickChunk` ≤1.20.1 / `tickPrecipitation` 1.21.1+） |
 | 炼药锅 | `cauldron/CauldronBehaviors.java`、`CauldronBehaviorRegistration.java`、`CauldronHopperTransfer.java`、`ConcreteMappings.java` |
 | 发射器/漏斗 | `interact/LiquidInteractions.java`、`mixin/HopperTransferMixin.java` |
@@ -45,7 +45,8 @@
 | 红石信号与放置 | `redstone/RedstoneBlocks.java`；`mixin/RedstoneSignalMixin.java`；红石线连接 `mixin/RedStoneWireBlockMixin`（≤1.21.11）/ `BlockStateBaseMixin.shouldRedstoneWireConnectTo`（26.3）；点粉/宿主进线格 `mixin/BlockItemMixin` + `mixin/PhaseCellReplaceMixin`；下落方块 `mixin/FallingBlockIntoWireMixin` |
 | 活塞路径与弹出物品（0.2.3） | `phase/PistonPhaseOps.java`（破坏列表线程内标记 + 移动状态剥相）+ `mixin/PistonBaseBlockMixin.java`（`moveBlocks` 两处重定向）+ `phase/PhaseDrops.java`（"相 → 弹出物品"纯函数）；黑曜石相推不动在 `BlockStateBaseMixin.getPistonPushReaction` |
 | 元件相（中继器/比较器/侦测器） | `element/ElementBlocks.java`（放置/破坏/信号/计划刻/锁存/右键调档/红石线连接规则；`extraOfBlock` 让真实元件方块成为可吸收的相材料格）+ `element/ElementRenderSupport.java`（子模型 id / 朝向 / 逐列抬升 / 材料相覆盖层与图层选择）+ `mixin/ElementShapeUpdateMixin.java`（状态级 `updateShape`）+ `mixin/ElementTuningMixin.java`（右键调档，服务端 `useItemOn` RETURN）+ `mixin/RedStoneWireBlockMixin.java`（线连元件宿主）；一致性审计见 `docs/element-consistency-audit.md` |
-| 旁路表一致性 | `mixin/LevelChunkExtraMixin.java`（方块被换成另一个方块时清条目）；`BlockStateBaseMixin` 的 onRemove/放置路径（写 `filling != none` 时清条目） |
+| 原版读取方兼容（B6，0.2.9 修复） | `mixin/VanillaElementSignalMixin.java`（`getControlInputSignal` / 1.19.4 `getAlternateSignalAt`：守卫查**源格**条目，委托前回退到读取方格）+ `mixin/VanillaElementPriorityMixin.java`（正前方格条目）+ `mixin/VanillaElementSupportMixin.java`（`ItemFrame.survives`）+ `mixin/VanillaElementHangingSupportMixin.java`（`HangingEntity.survives`，画等直接子类） |
+| 旁路表一致性 | `mixin/LevelChunkExtraMixin.java`（方块被换成另一个方块时清条目；HEAD 廉价预筛 + 静态哨兵帧）；`BlockStateBaseMixin` 的 onRemove/放置路径（写 `filling != none` 时清条目） |
 | 动态渲染（两代 API） | `client/PhaseDynamicModelLegacy.java`（≤1.21.1，接管 `liquidphase:block/dynamic`）/ `client/PhaseDynamicModelModern.java`（1.21.10+，包装宿主 `BlockStateModel`） |
 | 资源包兼容合并（§3.7，0.1.17） | `client/PhasePackMerge.java`（ResourceManager 代理 + 栈顶合并）+ `client/PhasePackMergeCore.java`（纯 Gson 合并核心）+ `mixin/client/PhaseLoaderMixin.java`（≤1.21.1 挂 `ModelManager.loadBlockStates`，1.21.10+ 挂 `BlockStateModelLoader.loadBlockStates`）+ 片段 `assets/liquidphase/phase_parts/<id>.json`（生成器产出） |
 | 配置 | `LiquidPhaseConfig.java`（`packMerge` 控制资源包合并，默认开） |
@@ -144,7 +145,8 @@ python tools/check_mixin_targets.py
 
 # 3) dist/ 里的 jar 内部资源抽查（版本号、坏条件数、关键 mixin 是否真的在包里、
 #    每个宿主 blockstate 是否有无条件 dynamic part、16 份外壳模型/贴图是否在包里、
-#    phase_write 探针是否为 liquidphase$captureWirePower）
+#    phase_write 探针是否命中该版本口径：0.2.8+ 是 FillingPlacementMixin.liquidphase$rewrite
+#    + AbsorptionWrite，0.2.6–0.2.7 是 BlockItemMixin 的 captureCell/captureCellPhase）
 python tools/verify_jars.py
 
 # 4) 相容宿主覆盖面审计（A/B/C/S 四个集合的差集；改 mixin 目标、ids 清单、
@@ -486,9 +488,11 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 
 **"这一格装着哪种填充"只有一个答案：`PhaseAbsorption.cellOf(BlockState)`。**
 它返回 `Cell(kind, filling, element)`，`kind` 是 `MATERIAL` / `LAVA` / `REDSTONE` / `ELEMENT`
-四选一；配套的 `canAbsorbCell`（哪种格子用哪条门控）与 `absorbCell`（怎么写进去）也各只此一份。
+四选一；判定/门控唯一源 = `cellOf` + `canAbsorbCell`（哪种格子用哪条门控）。
+写入不在这里：吸收 = `AbsorptionWrite.writeHost`、合成 = `AbsorptionWrite.synthesize`、
+物品直写 = `PhaseHelper.fillWithPhase` / `RedstoneBlocks.setRedstonePhase`。
 
-四条组装路径一律委托这三者，**不得再手写 `wire / material / element` 三分支**：
+四条组装路径一律委托 `cellOf` + `canAbsorbCell`，**不得再手写 `wire / material / element` 三分支**：
 
 | 路径 | 注入点 | 作用 |
 | --- | --- | --- |
@@ -649,7 +653,7 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 | --- | --- | --- |
 | **A. 写表只发 `updateNeighborsAt`** | 写表后的通知收敛到**唯一出口**，按"原版一次 `setBlock` 在同一事件下会发的那一套"逐事件复刻（装配=flags 11、拆除=flags 3、状态变化=flags 2/3、红石相=线语义）；比较器相的**反向桥接**（容器内容变化 → 相邻比较器相 2 tick 重排，含"隔一格导体再往里看一格"）挂在 `Level.updateNeighbourForOutputSignal` 的 TAIL | `phase/PhaseNotifications.java`、`PhaseExtras.set(..., Notify)`、`mixin/LevelUpdateNeighbourForOutputSignalMixin.java` |
 | **B. 元件 tick 与宿主 tick 共用槽位** | 元件计划刻的 tick key 改成**原版元件方块**（REPEATER/COMPARATOR/OBSERVER），`ServerLevel.tickBlock` 的 HEAD 识别"该格条目 kind 与该 tick 类型匹配"后执行元件 tick 并取消原版调用；`hasScheduledTick`/`willTickThisTick` 守卫全部改成元件类型；删掉 `BlockStateBaseMixin.tick` 里"宿主 tick 顺带推进元件"的钩子。不新增方块类型，旧存档里真实元件方块排下的刻会继续执行 | `element/ElementBlocks.java`（`tickKey`）、`mixin/ServerLevelTickBlockMixin.java` |
-| **C. 吸收真实元件方块不补初始结算** | 吸收时**原样继承**（朝向/延迟/模式/锁定/供电），比较器额外把方块实体的 `OutputSignal` 读进条目 `power`；不补初始结算、不额外排刻（已排的刻因为 tick key 相同会继续执行）。通知用 `Notify.NONE`——"填充形态直接照常继承" | `ElementBlocks.absorbBlock` |
+| **C. 吸收真实元件方块不补初始结算** | 吸收时**原样继承**（朝向/延迟/模式/锁定/供电），比较器额外把方块实体的 `OutputSignal` 读进条目 `power`；不补初始结算、不额外排刻（已排的刻因为 tick key 相同会继续执行）。通知用 `Notify.NONE`——"填充形态直接照常继承" | `phase/AbsorptionWrite.java`（`writeHost` / `observedElement`） |
 | **D. 无计划刻优先级** | 补 `shouldPrioritize`（正前方是朝向不同的二极管，**同时认真实方块与旁路表条目**）与 `HIGH/VERY_HIGH/EXTREMELY_HIGH`（中继器）、`HIGH/NORMAL`（比较器） | `ElementBlocks.neighborChanged` / `checkPriority` |
 | **E. 连接规则** | 比较器宿主放宽为任意非空面（原版 `isSignalSource() && direction != null`）；**红石相可以向上爬**（原版 `canConnectUp` 走无方向重载，只认红石线——红石相是等价物）；元件**不爬**（原版对三种元件恒 false） | `ElementBlocks.connectsOnFace`、`mixin/RedStoneWireBlockMixin.java` |
 | **F. `isSignalSource()` 为 false** | 两个原版调用点按坐标补：`NaturalSpawner.isValidEmptySpawnBlock`（元件格禁止刷怪）、`RailBlock.updateState`（先按原版"恰好 3 个潜在连接"筛，再认相邻元件宿主）。第三方 mod 直接调 `isSignalSource()` 仍不可达 → README | `mixin/NaturalSpawnerElementMixin.java`、`mixin/RailBlockElementMixin.java` |
@@ -741,7 +745,8 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 - 代码：`src/main/java/org/liquidphase/client/FenceRedstoneRenderTest.java`（`fabric-client-gametest`
   入口，由 `build.gradle.kts` 的 `extra_gametest_entrypoint` 只对 1.21.11 注入 `fabric.mod.json`；
   0.2.2 起同一入口还挂了 `AssemblyInteractionTest`——真实玩家点击链路的组装回归，见 §3.3 的警告；
-  0.2.7 起再挂 `ElementTimingTest`——元件时序与原版独立方块逐 tick 对照，见本节末尾）。
+  0.2.7 起再挂 `ElementTimingTest`——元件时序与原版独立方块逐 tick 对照，见本节末尾；
+  0.2.9 起 33 个场景，新增"原版中继器被填充态中继器宿主侧向锁存"（B6 主注入点的行为级波形））。
 - run config：`build.gradle.kts` 的 `loom.runs.create("clientGameTest")`，运行目录
   **`versions/1.21.11/run-clientgametest/`**（刻意与 `run/` 分开：新目录里没有 `resourcepacks/`，
   等于"无资源包"的干净客户端）。日志与截图都在该目录下，已加进 `.gitignore`。
@@ -778,11 +783,13 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
   侦测器东侧五官/西侧输出口、下半楼梯逐像素落差。
 - 场景五（0.2.7，元件时序）：`ElementTimingTest` 把"元件相（下半砖/下半楼梯宿主）"与
   "同一元件作为**原版独立方块**（放石头）"放进几何对应的两个电路，**逐 tick 采样输出并
-  要求波形完全一致**。32 组场景 / 32 条波形：观察者（单脉冲、A→B 接力、反馈时钟、观察中继器/比较器/红石相/
+  要求波形完全一致**。33 组场景 / 33 条波形：观察者（单脉冲、A→B 接力、反馈时钟、观察中继器/比较器/红石相/
   **真实原版红石线**、竖直朝上、**六朝向中的 5 个**、随机模糊、**1 tick 脉冲的
   2/3/4/5 tick 周期列车**、脉冲期内再触发、**宿主自己排刻**、**驱动原版灯 / 原版中继器 /
   原版红石线**、**元件相→原版观察者** 与 **原版中继器→原版观察者** 两种混合链、
   **比较器数值变化不该触发观察者**、**中继器 locked 翻转应当触发观察者**）、
+  **原版中继器被填充态中继器宿主侧向锁存**（0.2.9；直接采原版中继器的 `LOCKED`，
+  对照组换成真实中继器）、
   中继器（延迟 1/4、短脉冲、双段链、随机输入模糊）、比较器（容器变化、减法模式、连续增量）。
   所有场景**一次性搭好**，由一次服务端调用内的循环推进 60 tick，**整个时序测试耗时不到 1 秒**
   （`./gradlew :1.21.11:runClientGameTest` 的其余时间都是启动/建世界/关服）。
@@ -831,7 +838,12 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 
 `-Dliquidphase.selftest=true`（或环境变量 `LIQUIDPHASE_SELFTEST=true`）启动服务端会在
 `ServerLifecycleEvents.SERVER_STARTED` 跑 `selftest/PhaseSelfTest`，断言数为
-**约 562（0.2.7；实测 1.19.4/1.20.1/1.21.1 = 562、1.21.10 = 563、1.21.11 = 562、26.3 = 561，全部 0 failed）**。
+**0.2.9 实测 1.19.4/1.20.1/1.21.1 = 627、1.21.10 = 626、1.21.11 = 625、26.3 = 624，全部 0 failed**。
+0.2.9 新增 B6 行为回归：T3 改用原版"源格/读取方"参数约定并补 `RepeaterBlock.LOCKED` 行为断言、
+侦测器不参与 `diodesOnly`；T2（吸收后输入/输出面红石线连接态，含下半砖宿主）、
+T4（宿主进功率 9 线格、相邻线功率一致）、T11（活塞把普通宿主推进比较器格 → 掉落、无吸收）、
+T14（脉冲中的侦测器被吸收后计划刻仍按 tick key 执行）与 `DiodeBlock.shouldPrioritize`
+的 vanilla mixin 行为断言。
 含 0.1.20 的分派识别回归、0.1.22 的组装初始状态与组合碰撞断言、0.2.0 的旁路表读写/
 红石 updatePower/元件放置空腔/dynamic part 断言，0.2.4 新增的**元件 I/O 露出门控**
 （下半楼梯南/北脸：输入、输出、观察面、比较器 alternate、中继器锁存、红石线连接）

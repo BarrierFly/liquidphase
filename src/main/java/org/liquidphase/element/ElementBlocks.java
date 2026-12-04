@@ -114,6 +114,8 @@ public final class ElementBlocks {
      * <p>
      * 0.2.3 的"相材料格"口径：中继器/比较器/侦测器方块本身也能被宿主吸收
      * （宿主放进它所在的格、setBlock 写进宿主格、下落宿主落进去），参数完整继承该方块的状态。
+     * 吸收条目由 {@code AbsorptionWrite.writeHost}（改写层）写入，比较器的方块实体输出
+     * （{@code OutputSignal}）由 {@code AbsorptionWrite.observedElement} 读取。
      * 朝向语义与装配一致：中继器/比较器 {@code FACING} = 输入面；侦测器 {@code FACING} = 观察面。
      */
     public static int extraOfBlock(BlockState state) {
@@ -142,26 +144,6 @@ public final class ElementBlocks {
                 state.getValue(net.minecraft.world.level.block.ObserverBlock.POWERED));
         }
         return PhaseExtra.EMPTY;
-    }
-
-    /**
-     * 兼容助手：写入观察到的元件条目；落位状态改写与预写由 AbsorptionWrite 负责。
-     * <p>
-     * <b>0.2.7：原样继承</b>。朝向/延迟/模式/锁定/供电一律照抄；比较器额外把原方块实体里的
-     * {@code OutputSignal} 读进条目的 {@code power}（吸收瞬间输出就正确）。不补初始结算、不额外排刻：
-     * 原版元件方块已经排下的计划刻用的是同一个 tick key（见 {@link #tickKey}），吸收后会照常执行
-     * （正在脉冲的侦测器会在原定时刻复位；有输入的中继器/比较器会在原定时刻结算）。
-     * <p>
-     * 通知范围是 {@link PhaseExtras.Notify#NONE}：填充形态直接照常继承，不补"宿主出现"的额外操作——
-     * 宿主落位那一步自己已经发过邻居变化与形状更新。
-     */
-    public static boolean absorbBlock(Level level, BlockPos pos, BlockState host, int extra) {
-        if (PhaseExtra.isEmpty(extra)) {
-            return false;
-        }
-        extra = org.liquidphase.phase.AbsorptionWrite.observedElement(level, pos, host, extra);
-        PhaseExtras.set(level, pos, extra, PhaseExtras.Notify.NONE);
-        return true;
     }
 
     public static boolean hasElement(BlockGetter level, BlockPos pos) {

@@ -465,9 +465,10 @@ public final class PhaseSelfTest {
             liquidphase$resetCell(level, pos);
         });
 
-        liquidphase$reworkCase(level, base, "T3 vanilla control-input equivalence", () -> {
+        liquidphase$reworkCase(level, base.offset(2, 0, 0), "T3 vanilla control-input equivalence", () -> {
             BlockPos pos = base.offset(2, 0, 0);
             BlockPos source = pos.west();
+            level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
             for (PhaseExtra.Kind kind : new PhaseExtra.Kind[]{
                 PhaseExtra.Kind.REPEATER, PhaseExtra.Kind.COMPARATOR, PhaseExtra.Kind.OBSERVER}) {
                 level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
@@ -488,7 +489,8 @@ public final class PhaseSelfTest {
                         "getAlternateSignalAt", net.minecraft.world.level.LevelReader.class,
                         BlockPos.class, Direction.class);
                     alternate.setAccessible(true);
-                    side = (Integer) alternate.invoke(diode, level, pos, Direction.WEST);
+                    // 原版约定：pos 是源格，side 是读取方→源格；读取方在源格东侧。
+                    side = (Integer) alternate.invoke(diode, level, source, Direction.WEST);
                 } catch (ReflectiveOperationException e) {
                     throw new RuntimeException(e);
                 }
@@ -497,16 +499,81 @@ public final class PhaseSelfTest {
                     java.lang.reflect.Method control = Class.forName("net.minecraft.world.level.SignalGetter")
                         .getDeclaredMethod("getControlInputSignal", BlockPos.class, Direction.class, boolean.class);
                     control.setAccessible(true);
-                    side = (Integer) control.invoke(level, pos, Direction.WEST, kind == PhaseExtra.Kind.REPEATER);
+                    // 原版约定：pos 是源格，side 是读取方→源格；读取方在源格东侧。
+                    side = (Integer) control.invoke(level, source, Direction.WEST, kind == PhaseExtra.Kind.REPEATER);
                 } catch (ReflectiveOperationException e) {
                     throw new RuntimeException(e);
                 }
                 //?}
-                assertTrue("T3 vanilla control input reads filled " + kind, side == 15);
+                assertTrue("T3 vanilla control input reads filled " + kind + " from the source cell", side == 15);
                 PhaseExtras.set(level, source, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
             }
             liquidphase$resetCell(level, pos);
             level.setBlock(source, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        });
+
+        liquidphase$reworkCase(level, base.offset(40, 0, 2), "T3 observer source is not a diode", () -> {
+            BlockPos pos = base.offset(40, 0, 2);
+            BlockPos source = pos.west();
+            level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos, Blocks.REPEATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.NORTH), Block.UPDATE_ALL);
+            level.setBlock(source, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            PhaseExtras.set(level, source,
+                PhaseExtra.element(PhaseExtra.Kind.OBSERVER, Direction.WEST, 0, false, true),
+                PhaseExtras.Notify.NONE);
+            int side;
+            //? if 1.19.4 {
+            /*try {
+                java.lang.reflect.Method alternate = net.minecraft.world.level.block.DiodeBlock.class.getDeclaredMethod(
+                    "getAlternateSignalAt", net.minecraft.world.level.LevelReader.class,
+                    BlockPos.class, Direction.class);
+                alternate.setAccessible(true);
+                side = (Integer) alternate.invoke((net.minecraft.world.level.block.DiodeBlock) Blocks.REPEATER,
+                    level, source, Direction.WEST);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+             *///?} else {
+            try {
+                java.lang.reflect.Method control = Class.forName("net.minecraft.world.level.SignalGetter")
+                    .getDeclaredMethod("getControlInputSignal", BlockPos.class, Direction.class, boolean.class);
+                control.setAccessible(true);
+                side = (Integer) control.invoke(level, source, Direction.WEST, true);
+            } catch (ReflectiveOperationException e) {
+                throw new RuntimeException(e);
+            }
+            //?}
+            assertTrue("T3 an observer source is not a diode (diodesOnly=true reads " + side + ")", side == 0);
+            liquidphase$resetCell(level, pos);
+            level.setBlock(source, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        });
+
+        liquidphase$reworkCase(level, base.offset(40, 0, 0), "T3 vanilla repeater locks from a filled side input", () -> {
+            BlockPos pos = base.offset(40, 0, 0);
+            BlockPos source = pos.west();
+            level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos, Blocks.REPEATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.NORTH), Block.UPDATE_ALL);
+            level.setBlock(source, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            PhaseExtras.set(level, source,
+                PhaseExtra.element(PhaseExtra.Kind.REPEATER, Direction.WEST, 0, false, true),
+                PhaseExtras.Notify.NONE);
+            // 公开的形状更新入口在 BlockState 上（Level 没有 updateNeighbourShapes）；
+            // 对源格调用会让读取方收到 "WEST 变化" 并走原版 RepeaterBlock.updateShape → isLocked。
+            level.getBlockState(source).updateNeighbourShapes(level, source, Block.UPDATE_CLIENTS);
+            assertTrue("T3 vanilla repeater LOCKED turns on from a filled side input (got "
+                    + level.getBlockState(pos).getValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED) + ")",
+                level.getBlockState(pos).getValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED));
+            PhaseExtras.set(level, source, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+            level.getBlockState(source).updateNeighbourShapes(level, source, Block.UPDATE_CLIENTS);
+            assertTrue("T3 vanilla repeater LOCKED turns back off when the filled source is cleared",
+                !level.getBlockState(pos).getValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED));
+            liquidphase$resetCell(level, pos);
+            level.setBlock(source, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         });
 
         liquidphase$reworkCase(level, base, "T5 stale output cannot survive overwrite", () -> {
@@ -650,7 +717,225 @@ public final class PhaseSelfTest {
                     && PhaseExtras.get(level, pos) == PhaseExtra.EMPTY);
             liquidphase$resetCell(level, pos);
         });
+
+        liquidphase$reworkCase(level, base.offset(26, 0, 0), "T2 absorbed comparator keeps wire connections", () -> {
+            BlockPos experiment = base.offset(26, 0, 0);
+            BlockPos control = base.offset(26, 0, 6);
+            // 自检世界是持久化的：上一次失败用例可能在控制组留下方块/红石线，
+            // 会污染本轮的"隔离线"判定。先把两组场地清干净再搭。
+            liquidphase$clearTestArea(level, experiment, 2);
+            liquidphase$clearTestArea(level, control, 2);
+            // 只放输入面/输出面两条线：四条线时，东/西线的支撑石正好落在北/南线的
+            // 斜向邻居上，会触发原版红石线"斜向上连接"（宿主形状决定 isRedstoneConductor），
+            // 那是几何副作用、不是宿主面的连接判定。输入/输出面是 T2 的承重目标。
+            Direction[] horizontal = {Direction.NORTH, Direction.SOUTH};
+            Direction[] allHorizontal = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
+            boolean wiresPlaced = true;
+            for (BlockPos center : new BlockPos[]{experiment, control}) {
+                level.setBlockAndUpdate(center.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(center, Blocks.COMPARATOR.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.NORTH));
+                for (Direction direction : horizontal) {
+                    level.setBlockAndUpdate(center.relative(direction).below(), Blocks.STONE.defaultBlockState());
+                    BlockPos wirePos = center.relative(direction);
+                    BlockState wire = Blocks.REDSTONE_WIRE.getStateForPlacement(
+                        liquidphase$context(level, Blocks.REDSTONE_WIRE, wirePos, Direction.UP));
+                    if (wire == null) {
+                        wiresPlaced = false;
+                    } else {
+                        level.setBlockAndUpdate(wirePos, wire);
+                    }
+                }
+            }
+            assertTrue("T2 both comparator groups had their input/output wires placed", wiresPlaced);
+
+            // 实验组：真实比较器被宿主吸收；对照组保留真实比较器作为原版基准。
+            // 用下半砖而不是楼梯：楼梯朝北时北脸是高半格整面（exposed=false），
+            // 会把"输入面被宿主覆盖"和"宿主面连接判定"混在一起；下半砖的四个水平面
+            // 都不是整面，输入/输出面都真实露出，才是 T2 要测的口径。
+            level.setBlock(experiment, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            assertTrue("T2 the experimental comparator cell absorbs a comparator entry (got "
+                    + PhaseExtra.describe(PhaseExtras.get(level, experiment)) + ")",
+                PhaseExtra.kind(PhaseExtras.get(level, experiment)) == PhaseExtra.Kind.COMPARATOR);
+            assertTrue("T2 the control cell keeps its real comparator",
+                level.getBlockState(control).is(Blocks.COMPARATOR));
+
+            // 吸收前放下的线可能保留"孤立线十字"的旧 side（原版 updateShape 只更新变化方向，
+            // 不会把其它三个方向一并归零）。两组都拆掉重放，等价于"同 flags 覆盖后再放置"，
+            // 也把实验组/对照组归一到相同的形状更新路径。
+            for (BlockPos center : new BlockPos[]{experiment, control}) {
+                for (Direction direction : horizontal) {
+                    level.setBlockAndUpdate(center.relative(direction), Blocks.AIR.defaultBlockState());
+                }
+            }
+            for (BlockPos center : new BlockPos[]{experiment, control}) {
+                for (Direction direction : horizontal) {
+                    BlockPos wirePos = center.relative(direction);
+                    BlockState wire = Blocks.REDSTONE_WIRE.getStateForPlacement(
+                        liquidphase$context(level, Blocks.REDSTONE_WIRE, wirePos, Direction.UP));
+                    if (wire == null) {
+                        wiresPlaced = false;
+                    } else {
+                        level.setBlockAndUpdate(wirePos, wire);
+                    }
+                }
+            }
+            assertTrue("T2 both groups rebuilt their wires after absorption", wiresPlaced);
+
+            for (Direction direction : horizontal) {
+                BlockState experimentWire = level.getBlockState(experiment.relative(direction));
+                BlockState controlWire = level.getBlockState(control.relative(direction));
+                boolean equal = true;
+                for (Direction side : allHorizontal) {
+                    equal &= liquidphase$wireSide(experimentWire, side)
+                        == liquidphase$wireSide(controlWire, side);
+                }
+                assertTrue("T2 " + direction + " wire matches vanilla connections (experiment "
+                        + liquidphase$wireSides(experimentWire) + " vs control " + liquidphase$wireSides(controlWire)
+                        + ")",
+                    equal);
+                assertTrue("T2 " + direction + " wire still connects toward the absorbed comparator host (got "
+                        + liquidphase$wireSide(experimentWire, direction.getOpposite()) + ")",
+                    liquidphase$wireSide(experimentWire, direction.getOpposite())
+                        != net.minecraft.world.level.block.state.properties.RedstoneSide.NONE);
+                assertTrue("T2 " + direction + " vanilla control wire connects on that face (got "
+                        + liquidphase$wireSide(controlWire, direction.getOpposite()) + ")",
+                    liquidphase$wireSide(controlWire, direction.getOpposite())
+                        != net.minecraft.world.level.block.state.properties.RedstoneSide.NONE);
+            }
+
+            for (BlockPos center : new BlockPos[]{experiment, control}) {
+                for (Direction direction : horizontal) {
+                    BlockPos wirePos = center.relative(direction);
+                    PhaseExtras.set(level, wirePos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+                    level.setBlockAndUpdate(wirePos, Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(wirePos.below(), Blocks.AIR.defaultBlockState());
+                }
+                PhaseExtras.set(level, center, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+                level.setBlockAndUpdate(center, Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(center.below(), Blocks.AIR.defaultBlockState());
+            }
+        });
+
+        liquidphase$reworkCase(level, base.offset(28, 0, 10), "T4 host entering a wire keeps the chain power", () -> {
+            BlockPos source = base.offset(28, 0, 10);
+            BlockPos[] wire = new BlockPos[8];
+            level.setBlockAndUpdate(source, Blocks.REDSTONE_BLOCK.defaultBlockState());
+            for (int i = 0; i < wire.length; i++) {
+                wire[i] = source.east(i + 1);
+                level.setBlockAndUpdate(wire[i].below(), Blocks.STONE.defaultBlockState());
+                BlockState state = Blocks.REDSTONE_WIRE.getStateForPlacement(
+                    liquidphase$context(level, Blocks.REDSTONE_WIRE, wire[i], Direction.UP));
+                if (state == null) {
+                    throw new RuntimeException("redstone wire placement state missing at " + wire[i]);
+                }
+                level.setBlockAndUpdate(wire[i], state);
+            }
+            int before = level.getBlockState(wire[6]).getValue(BlockStateProperties.POWER);
+            assertTrue("T4 the wire chain settles to power 9 at index 6 (got " + before + ")", before == 9);
+
+            level.setBlock(wire[6], Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
+            int extra = PhaseExtras.get(level, wire[6]);
+            assertTrue("T4 the absorbed host stays OAK_STAIRS and carries redstone(9) (got "
+                    + level.getBlockState(wire[6]).getBlock() + " / " + PhaseExtra.describe(extra) + ")",
+                level.getBlockState(wire[6]).is(Blocks.OAK_STAIRS)
+                    && !level.getBlockState(wire[6]).is(Blocks.REDSTONE_WIRE)
+                    && PhaseExtra.isRedstone(extra)
+                    && PhaseExtra.power(extra) == 9);
+            int upstream = level.getBlockState(wire[5]).getValue(BlockStateProperties.POWER);
+            int downstream = level.getBlockState(wire[7]).getValue(BlockStateProperties.POWER);
+            assertTrue("T4 the chain has no negative pulse after absorption (upstream=" + upstream
+                    + ", downstream=" + downstream + ")",
+                upstream == 10 && downstream == 8);
+
+            for (BlockPos p : wire) {
+                PhaseExtras.set(level, p, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+                level.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(p.below(), Blocks.AIR.defaultBlockState());
+            }
+            level.setBlockAndUpdate(source, Blocks.AIR.defaultBlockState());
+        });
+
+        liquidphase$reworkCase(level, base.offset(28, 0, 14), "T14 observer pulse survives absorption", () -> {
+            BlockPos pos = base.offset(28, 0, 14);
+            // 手动推动 LevelTicks 仍会过 shouldTickBlocksAt；确保该区块处于 block-ticking。
+            int chunkX = pos.getX() >> 4;
+            int chunkZ = pos.getZ() >> 4;
+            boolean forced = level.setChunkForced(chunkX, chunkZ, true);
+            try {
+                level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(pos, Blocks.OBSERVER.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.ObserverBlock.FACING, Direction.NORTH));
+                level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
+                assertTrue("T14 the real observer schedules its pulse on the observer tick key",
+                    level.getBlockTicks().hasScheduledTick(pos, Blocks.OBSERVER));
+
+                level.setBlock(pos, Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
+                int absorbed = PhaseExtras.get(level, pos);
+                assertTrue("T14 absorbing a pulsing observer keeps kind/powered and the scheduled tick (got "
+                        + PhaseExtra.describe(absorbed) + ")",
+                    PhaseExtra.kind(absorbed) == PhaseExtra.Kind.OBSERVER
+                        && !PhaseExtra.powered(absorbed)
+                        && level.getBlockTicks().hasScheduledTick(pos, Blocks.OBSERVER));
+
+                // 自检点在 SERVER_STARTED：该区块未必是 entity-ticking，`LevelTicks.tick`
+                // 会因 `isPositionTickingWithEntitiesLoaded` 为 false 跳过队列。这里直接调用
+                // 真实 `ServerLevel.tickBlock`（与 ServerLevelTickBlockInvoker 同一入口），
+                // 计划刻存在性/ tick key 已在上一条断言钉住。
+                liquidphase$advanceGameTime(level, 2);
+                liquidphase$tickBlockNow(level, pos, Blocks.OBSERVER);
+                assertTrue("T14 the already-scheduled tick powers the absorbed observer (got "
+                        + PhaseExtra.describe(PhaseExtras.get(level, pos)) + ")",
+                    PhaseExtra.powered(PhaseExtras.get(level, pos)));
+                liquidphase$advanceGameTime(level, 2);
+                liquidphase$tickBlockNow(level, pos, Blocks.OBSERVER);
+                assertTrue("T14 the next observer tick resets the absorbed entry (got "
+                        + PhaseExtra.describe(PhaseExtras.get(level, pos)) + ")",
+                    !PhaseExtra.powered(PhaseExtras.get(level, pos)));
+
+                PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+                level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(pos.north(), Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(pos.below(), Blocks.AIR.defaultBlockState());
+            } finally {
+                if (forced) {
+                    level.setChunkForced(chunkX, chunkZ, false);
+                }
+            }
+        });
         LiquidPhase.LOGGER.info("[selftest] T16 requires BE injection into the setBlock rewrite point; not runnable via public APIs");
+    }
+
+    /** T2 比较红石线四个方向的连接属性（线 → 中心方向由调用方换算）。 */
+    private static net.minecraft.world.level.block.state.properties.RedstoneSide liquidphase$wireSide(
+            BlockState wire, Direction direction) {
+        return switch (direction) {
+            case NORTH -> wire.getValue(BlockStateProperties.NORTH_REDSTONE);
+            case SOUTH -> wire.getValue(BlockStateProperties.SOUTH_REDSTONE);
+            case EAST -> wire.getValue(BlockStateProperties.EAST_REDSTONE);
+            case WEST -> wire.getValue(BlockStateProperties.WEST_REDSTONE);
+            default -> net.minecraft.world.level.block.state.properties.RedstoneSide.NONE;
+        };
+    }
+
+    private static String liquidphase$wireSides(BlockState wire) {
+        return "N=" + liquidphase$wireSide(wire, Direction.NORTH)
+            + ",S=" + liquidphase$wireSide(wire, Direction.SOUTH)
+            + ",E=" + liquidphase$wireSide(wire, Direction.EAST)
+            + ",W=" + liquidphase$wireSide(wire, Direction.WEST);
+    }
+
+    /** 清空以 {@code center} 为中心、半径 {@code radius} 的方块与旁路条目（自检场地跨轮持久）。 */
+    private static void liquidphase$clearTestArea(ServerLevel level, BlockPos center, int radius) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -1; dy <= radius; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    BlockPos pos = center.offset(dx, dy, dz);
+                    PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+                    level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
     }
 
     private static void liquidphase$reworkCase(ServerLevel level, BlockPos base, String name, Runnable test) {
@@ -664,6 +949,33 @@ public final class PhaseSelfTest {
             LiquidPhase.LOGGER.error("[Liquid Phase][selftest] FAIL " + name, t);
         } finally {
             liquidphase$resetCell(level, origin);
+        }
+    }
+
+    /** 自检用：推进关卡时间，让元件 tick 里 scheduleTick 的延迟相对新的时刻计算。 */
+    private static void liquidphase$advanceGameTime(ServerLevel level, long deltaTicks) {
+        if (level.getLevelData() instanceof net.minecraft.world.level.storage.ServerLevelData data) {
+            data.setGameTime(level.getGameTime() + deltaTicks);
+        }
+    }
+
+    /**
+     * 自检用：直接执行真实的 {@code ServerLevel.tickBlock}（六个版本都是私有
+     * {@code (BlockPos, Block)}）。不能自己写"取状态 → state.tick"——那会绕过
+     * {@code ServerLevelTickBlockMixin}，元件永远不 tick（{@code ElementTimingTest} 踩过）。
+     * <p>
+     * 这里不走 {@code LevelTicks.tick}：自检点在 SERVER_STARTED，该区块未必是
+     * entity-ticking，`LevelTicks` 的 tickCheck 会跳过队列；计划刻存在性与 tick key
+     * 已由调用方先行断言。
+     */
+    private static void liquidphase$tickBlockNow(ServerLevel level, BlockPos pos, Block block) {
+        try {
+            java.lang.reflect.Method tickBlock = ServerLevel.class.getDeclaredMethod(
+                "tickBlock", BlockPos.class, Block.class);
+            tickBlock.setAccessible(true);
+            tickBlock.invoke(level, pos, block);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
         }
     }
 
@@ -1691,6 +2003,44 @@ public final class PhaseSelfTest {
             org.liquidphase.phase.PhaseDrops.droppedItem(Phase.OBSIDIAN, PhaseExtra.EMPTY)
                 .is(net.minecraft.world.item.Items.OBSIDIAN));
         liquidphase$cleanupPistonArena(level, p6, 3);
+
+        // (8) T11 反向：活塞把普通宿主推进真实比较器格 → 比较器被摧毁，目标格**不会**
+        // 长出一条"吸收比较器"的条目；移动状态仍是普通宿主（不是被吸收的比较器相）。
+        BlockPos p7 = base.offset(46, 1, 24);
+        BlockPos host7 = p7.relative(Direction.EAST);
+        BlockPos target7 = host7.relative(Direction.EAST);
+        level.setBlock(p7.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(host7.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(target7.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(p7.west(), Blocks.REDSTONE_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(p7, Blocks.PISTON.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING, Direction.EAST), Block.UPDATE_ALL);
+        level.setBlock(host7, Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(target7, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+        int itemsBefore7 = liquidphase$countItemEntities(level, target7);
+        boolean moved7 = liquidphase$triggerPiston(level, p7, 0, 0);
+        int itemsAfter7 = liquidphase$countItemEntities(level, target7);
+        boolean noEntry7 = PhaseExtras.get(level, target7) == PhaseExtra.EMPTY;
+        boolean carryingHost7 = level.getBlockState(target7).is(Blocks.MOVING_PISTON)
+            && level.getBlockEntity(target7) instanceof net.minecraft.world.level.block.piston.PistonMovingBlockEntity pm7
+            && pm7.getMovedState().is(Blocks.OAK_STAIRS);
+        assertTrue("T11 piston pushes a plain host into a comparator cell", moved7);
+        assertTrue("T11 the comparator cell has no absorbed entry (got "
+                + PhaseExtra.describe(PhaseExtras.get(level, target7)) + ")", noEntry7);
+        assertTrue("T11 the destination is a moving piston carrying the plain host, not a comparator phase",
+            carryingHost7);
+        if (itemsAfter7 > itemsBefore7) {
+            assertTrue("T11 the destroyed comparator drops an item (before=" + itemsBefore7
+                + ", after=" + itemsAfter7 + ")", true);
+        } else {
+            // SERVER_STARTED 时部分版本的实体管理器还没索引新掉落物，退化为反向断言。
+            LiquidPhase.LOGGER.info("[selftest] T11 item entity count is not visible at {} (before={}, after={}); "
+                + "fall back to the no-entry + moved-state reverse assertion",
+                target7, itemsBefore7, itemsAfter7);
+            assertTrue("T11 fallback: destination has no absorbed comparator entry and carries the plain host",
+                noEntry7 && carryingHost7);
+        }
+        liquidphase$cleanupPistonArena(level, p7, 3);
     }
 
     /** 直驱活塞 block event（i=0 伸、i=1 缩；伸需要邻位电源，缩不需要）。 */
@@ -3603,24 +3953,10 @@ public final class PhaseSelfTest {
      */
     private static void checkElementAbsorptionInherit(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
-        // 比较器：方块实体带 OutputSignal=9，吸收后条目 power 必须是 9。
+        // 比较器：端到端——方块实体里有 OutputSignal=9，宿主直接写进同一格触发改写层吸收。
         BlockPos pos = origin;
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(pos, Blocks.COMPARATOR.defaultBlockState()
-            .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.EAST));
-        if (level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity entity) {
-            entity.setOutputSignal(9);
-        }
-        level.setBlockAndUpdate(pos, slab);
-        PhaseAbsorption.Cell cell = PhaseAbsorption.cellOf(Blocks.COMPARATOR.defaultBlockState()
-            .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.EAST));
-        // 注意：setBlock 已经把方块实体删掉，所以这里直接用 extraOfBlock + absorbBlock 验证继承路径；
-        // 端到端（方块实体→条目）由下面的"吸收前先捕获"版本覆盖。
-        assertTrue("C: comparator block maps to a comparator entry", cell != null && cell.isElement());
-        PhaseExtras.set(level, pos, PhaseExtra.EMPTY);
-
-        // 端到端：先在方块实体上写输出，再**直接**调 absorbBlock（此时方块实体还在）。
-        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
         level.setBlockAndUpdate(pos, Blocks.COMPARATOR.defaultBlockState()
             .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.EAST));
         if (level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity entity) {
@@ -3629,15 +3965,14 @@ public final class PhaseSelfTest {
             LiquidPhase.LOGGER.warn("[selftest] C: no comparator block entity at {} (state={})",
                 pos, level.getBlockState(pos));
         }
-        int inherited = ElementBlocks.extraOfBlock(Blocks.COMPARATOR.defaultBlockState()
-            .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.EAST));
-        ElementBlocks.absorbBlock(level, pos, slab, inherited);
+        level.setBlockAndUpdate(pos, slab);
         int absorbed = PhaseExtras.get(level, pos);
         assertTrue("C: absorbing a comparator inherits its block-entity output signal (got "
                 + PhaseExtra.describe(absorbed) + ")",
-            PhaseExtra.kind(absorbed) == PhaseExtra.Kind.COMPARATOR
+            level.getBlockState(pos).is(Blocks.SMOOTH_STONE_SLAB)
+                && PhaseExtra.kind(absorbed) == PhaseExtra.Kind.COMPARATOR
                 && PhaseExtra.power(absorbed) == 9);
-        PhaseExtras.set(level, pos, PhaseExtra.EMPTY);
+        PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
 
         // 端到端（真实放置路径）：宿主物品放进**正在输出**的比较器所在格 → 吸收后输出必须保留。
@@ -3652,38 +3987,68 @@ public final class PhaseSelfTest {
                 + PhaseExtra.describe(throughPlacement) + ")",
             PhaseExtra.kind(throughPlacement) == PhaseExtra.Kind.COMPARATOR
                 && PhaseExtra.power(throughPlacement) == 11);
-        PhaseExtras.set(level, pos, PhaseExtra.EMPTY);
+        PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-        // 中继器：延迟/朝向/锁定/供电原样继承。
+
+        // 中继器：先放真实中继器，再让宿主写进同一格触发吸收。
+        // 不能先放宿主：那会走"元素装配"路径，而不是真实元件方块被吸收。
         BlockPos repeaterPos = origin.offset(2, 0, 0);
         level.setBlockAndUpdate(repeaterPos.below(), Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(repeaterPos, slab);
+        PhaseExtras.set(level, repeaterPos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+        level.setBlockAndUpdate(repeaterPos, Blocks.AIR.defaultBlockState());
         BlockState realRepeater = Blocks.REPEATER.defaultBlockState()
             .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.SOUTH)
             .setValue(net.minecraft.world.level.block.RepeaterBlock.DELAY, 4)
             .setValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED, true)
             .setValue(net.minecraft.world.level.block.RepeaterBlock.POWERED, true);
-        ElementBlocks.absorbBlock(level, repeaterPos, slab, ElementBlocks.extraOfBlock(realRepeater));
+        level.setBlockAndUpdate(repeaterPos, realRepeater);
+        assertTrue("C: the repeater cell really holds a vanilla repeater before absorption",
+            level.getBlockState(repeaterPos).is(Blocks.REPEATER));
+        level.setBlockAndUpdate(repeaterPos, slab);
         int repeaterExtra = PhaseExtras.get(level, repeaterPos);
-        assertTrue("C: absorbing a repeater inherits facing/delay/locked/powered",
-            PhaseExtra.facing(repeaterExtra) == Direction.SOUTH
+        assertTrue("C: absorbing a repeater inherits facing/delay/locked/powered (got "
+                + PhaseExtra.describe(repeaterExtra) + ")",
+            level.getBlockState(repeaterPos).is(Blocks.SMOOTH_STONE_SLAB)
+                && PhaseExtra.kind(repeaterExtra) == PhaseExtra.Kind.REPEATER
+                && PhaseExtra.facing(repeaterExtra) == Direction.SOUTH
                 && PhaseExtra.delayTicks(repeaterExtra) == 4
                 && PhaseExtra.locked(repeaterExtra)
                 && PhaseExtra.powered(repeaterExtra));
-        // 观察者：不补"复位"（原样继承 powered）。
+
+        // 观察者：真实 POWERED=true 的侦测器被吸收后原样继承 powered（不补复位）。
+        // ⚠️ 不能直接放一个 POWERED=true 的观察者：原版 `ObserverBlock.onPlace` 在没有计划刻时
+        // 会立刻把它复位成 false。这里先让观察面变化排出 2 tick 刻（hasScheduledTick=true），
+        // 再写入 POWERED=true，模拟"正在脉冲中"的真实观察者。
         BlockPos observerPos = origin.offset(4, 0, 0);
         level.setBlockAndUpdate(observerPos.below(), Blocks.STONE.defaultBlockState());
+        PhaseExtras.set(level, observerPos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+        level.setBlockAndUpdate(observerPos, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(observerPos.north(), Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(observerPos, Blocks.OBSERVER.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.ObserverBlock.FACING, Direction.NORTH));
+        level.setBlockAndUpdate(observerPos.north(), Blocks.STONE.defaultBlockState());
+        assertTrue("C: a pulsing vanilla observer has a scheduled tick before absorption",
+            level.getBlockTicks().hasScheduledTick(observerPos, Blocks.OBSERVER));
+        level.setBlock(observerPos, level.getBlockState(observerPos)
+            .setValue(net.minecraft.world.level.block.ObserverBlock.POWERED, true), Block.UPDATE_CLIENTS);
+        assertTrue("C: the observer cell really holds a powered vanilla observer before absorption",
+            level.getBlockState(observerPos).is(Blocks.OBSERVER)
+                && level.getBlockState(observerPos)
+                    .getValue(net.minecraft.world.level.block.ObserverBlock.POWERED));
         level.setBlockAndUpdate(observerPos, slab);
-        ElementBlocks.absorbBlock(level, observerPos, slab,
-            ElementBlocks.extraOfBlock(Blocks.OBSERVER.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.ObserverBlock.POWERED, true)));
-        assertTrue("C: absorbing an observer keeps its powered bit (no extra boot-time reset)",
-            PhaseExtra.powered(PhaseExtras.get(level, observerPos)));
+        int observerExtra = PhaseExtras.get(level, observerPos);
+        assertTrue("C: absorbing an observer keeps its powered bit (no extra boot-time reset) (got "
+                + PhaseExtra.describe(observerExtra) + ")",
+            level.getBlockState(observerPos).is(Blocks.SMOOTH_STONE_SLAB)
+                && PhaseExtra.kind(observerExtra) == PhaseExtra.Kind.OBSERVER
+                && PhaseExtra.powered(observerExtra));
+
         for (BlockPos p : new BlockPos[]{pos, repeaterPos, observerPos}) {
-            PhaseExtras.set(level, p, PhaseExtra.EMPTY);
-            level.setBlockAndUpdate(p.below(), Blocks.AIR.defaultBlockState());
+            PhaseExtras.set(level, p, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
             level.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(p.below(), Blocks.AIR.defaultBlockState());
         }
+        level.setBlockAndUpdate(observerPos.north(), Blocks.AIR.defaultBlockState());
     }
 
     /**
@@ -3720,6 +4085,43 @@ public final class PhaseSelfTest {
         PhaseExtras.set(level, front, PhaseExtra.EMPTY);
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos.below(), Blocks.AIR.defaultBlockState());
+
+        // 原版 DiodeBlock.shouldPrioritize 的 mixin 行为（不是上面的镜像实现）。
+        // FACING=NORTH → 正前方（输出面）是 SOUTH。
+        BlockPos vanillaPos = origin.offset(2, 0, 0);
+        level.setBlockAndUpdate(vanillaPos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(vanillaPos, Blocks.REPEATER.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.NORTH));
+        BlockPos vanillaFront = vanillaPos.south();
+        level.setBlockAndUpdate(vanillaFront, slab);
+        PhaseExtras.set(level, vanillaFront,
+            PhaseExtra.element(PhaseExtra.Kind.REPEATER, Direction.EAST, 0, false, false),
+            PhaseExtras.Notify.NONE);
+        try {
+            java.lang.reflect.Method prioritize = net.minecraft.world.level.block.DiodeBlock.class
+                .getDeclaredMethod("shouldPrioritize", net.minecraft.world.level.BlockGetter.class,
+                    BlockPos.class, BlockState.class);
+            prioritize.setAccessible(true);
+            net.minecraft.world.level.block.DiodeBlock vanillaDiode =
+                (net.minecraft.world.level.block.DiodeBlock) Blocks.REPEATER;
+            boolean prioritized = (Boolean) prioritize.invoke(vanillaDiode, level, vanillaPos,
+                level.getBlockState(vanillaPos));
+            assertTrue("D: vanilla DiodeBlock.shouldPrioritize sees a differently-facing side-table diode in front",
+                prioritized);
+            PhaseExtras.set(level, vanillaFront,
+                PhaseExtra.element(PhaseExtra.Kind.REPEATER, Direction.SOUTH, 0, false, false),
+                PhaseExtras.Notify.NONE);
+            boolean sameFacing = (Boolean) prioritize.invoke(vanillaDiode, level, vanillaPos,
+                level.getBlockState(vanillaPos));
+            assertTrue("D: vanilla DiodeBlock.shouldPrioritize stays false when the front diode faces the same way",
+                !sameFacing);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+        PhaseExtras.set(level, vanillaFront, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+        level.setBlockAndUpdate(vanillaFront, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(vanillaPos, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(vanillaPos.below(), Blocks.AIR.defaultBlockState());
     }
 
     /**

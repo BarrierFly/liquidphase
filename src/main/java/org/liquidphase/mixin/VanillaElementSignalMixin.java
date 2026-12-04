@@ -23,16 +23,19 @@ public abstract class VanillaElementSignalMixin {
     private void liquidphase$alternateSignal(LevelReader level, BlockPos pos, Direction side,
                                              CallbackInfoReturnable<Integer> cir) {
         boolean diodesOnly = (Object) this instanceof RepeaterBlock;
-        if (!PhaseExtra.isEmpty(PhaseExtras.get(level, pos.relative(side)))) {
-            cir.setReturnValue(liquidphase$controlInput(level, pos, side, diodesOnly));
+        // 原版首参是被读取的源格；旁路条目就在源格本身。
+        if (!PhaseExtra.isEmpty(PhaseExtras.get(level, pos))) {
+            // controlInput 的 pos 是读取方（元件宿主）格，这里从源格回退一格。
+            BlockPos reader = pos.relative(side.getOpposite());
+            cir.setReturnValue(liquidphase$controlInput(level, reader, side, diodesOnly));
         }
     }
 
-    private static int liquidphase$controlInput(BlockGetter level, BlockPos pos, Direction side,
+    private static int liquidphase$controlInput(BlockGetter level, BlockPos reader, Direction side,
                                                 boolean diodesOnly) {
         return level instanceof Level mutableLevel
-            ? ElementBlocksControlInputAccessor.liquidphase$controlInput(mutableLevel, pos,
-                level.getBlockState(pos), side, diodesOnly) : 0;
+            ? ElementBlocksControlInputAccessor.liquidphase$controlInput(mutableLevel, reader,
+                level.getBlockState(reader), side, diodesOnly) : 0;
     }
 }
  *///?} else {
@@ -43,17 +46,20 @@ public interface VanillaElementSignalMixin {
     private void liquidphase$controlInput(BlockPos pos, Direction side, boolean diodesOnly,
                                           CallbackInfoReturnable<Integer> cir) {
         BlockGetter level = (BlockGetter) (Object) this;
-        if (PhaseExtra.isEmpty(PhaseExtras.get(level, pos.relative(side)))) {
+        // 原版首参是被读取的源格；旁路条目就在源格本身。
+        if (PhaseExtra.isEmpty(PhaseExtras.get(level, pos))) {
             return;
         }
-        cir.setReturnValue(liquidphase$controlInput(level, pos, side, diodesOnly));
+        // controlInput 的 pos 是读取方（元件宿主）格，这里从源格回退一格。
+        BlockPos reader = pos.relative(side.getOpposite());
+        cir.setReturnValue(liquidphase$controlInput(level, reader, side, diodesOnly));
     }
 
-    private static int liquidphase$controlInput(BlockGetter level, BlockPos pos, Direction side,
+    private static int liquidphase$controlInput(BlockGetter level, BlockPos reader, Direction side,
                                                 boolean diodesOnly) {
         return level instanceof Level mutableLevel
-            ? ElementBlocksControlInputAccessor.liquidphase$controlInput(mutableLevel, pos,
-                level.getBlockState(pos), side, diodesOnly) : 0;
+            ? ElementBlocksControlInputAccessor.liquidphase$controlInput(mutableLevel, reader,
+                level.getBlockState(reader), side, diodesOnly) : 0;
     }
 }
 //?}

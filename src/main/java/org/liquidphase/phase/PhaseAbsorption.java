@@ -3,7 +3,6 @@ package org.liquidphase.phase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FrostedIceBlock;
@@ -21,8 +20,10 @@ import net.minecraft.world.level.material.Fluids;
  * {@code BlockItemMixin}、{@code FillingPlacementMixin}、{@code FallingBlockIntoWireMixin}、
  * {@code PhaseCellReplaceMixin} 里各写一份 {@code wire / material / element} 三分支，
  * 结果是元素（中继器/比较器/侦测器）被逐个调用点打补丁，任何一处漏改就少一条组装路径。
- * 现在统一到 {@link Cell} + {@link #cellOf(BlockState)}：判定只此一份，写入只此一份
- * （{@link #absorbCell}）。
+ * 现在统一到 {@link Cell} + {@link #cellOf(BlockState)}：判定与门控只有
+ * {@link #cellOf(BlockState)} + {@link #canAbsorbCell}；写入由 {@link AbsorptionWrite#writeHost}
+ * （吸收）/ {@link AbsorptionWrite#synthesize}（合成）与 {@link PhaseHelper#fillWithPhase}、
+ * {@link org.liquidphase.redstone.RedstoneBlocks#setRedstonePhase}（物品直写）负责。
  */
 public final class PhaseAbsorption {
 
@@ -112,7 +113,8 @@ public final class PhaseAbsorption {
      * <p>
      * <b>唯一判定源</b>：接受层（{@code PhaseCellReplaceMixin}）、交互层
      * （{@code BlockItemMixin}）、改写层（{@code FillingPlacementMixin}）、下落方块
-     * （{@code FallingBlockIntoWireMixin}）一律走这里，新增填充种类只改这一处。
+     * （{@code FallingBlockIntoWireMixin}）判定一律走这里；新增填充种类的判定只改这一处。
+     * 写入不在本类，见 {@link #canAbsorbCell} 的说明。
      * <p>
      * 顺序有意义：材料/线/元素都是"方块形态"，熔岩源是"流体形态"，放最后以免
      * 被同时带流体的宿主抢先判定。
@@ -136,43 +138,12 @@ public final class PhaseAbsorption {
     }
 
     /**
-     * 把相材料格的内容写进宿主格（<b>唯一写入源</b>）。
-     * <p>
-     * 门控由 {@link #canAbsorbCell} 负责（调用方必须先问它）：各路径的接受判定不同，
-     * 但"哪种格子用哪条门控"同样只此一份。
-     * <ul>
-     *   <li>材料/熔岩：走 {@link PhaseHelper#fillWithPhase}（内部再走 canAcceptPhase）；</li>
-     *   <li>红石：{@code redstonePower >= 0} = 吸收已存在的线（沿用原功率），
-     *       {@code < 0} = 新放置（初始 0，落地立即按邻居重算）；</li>
-     *   <li>元件：{@code ElementBlocks.absorbBlock}（**原样继承**朝向/延迟/模式/锁定/供电，
-     *       比较器额外继承方块实体的输出值）。</li>
-     * </ul>
-     * <p>
-     * 写入后的邻居通知一律由 {@code PhaseExtras.set} 的统一出口发出，这里不再自己调
-     * {@code updateNeighborsAt}（否则同一次写入会被通知两遍）。
-     *
-     * @param redstonePower 仅红石格有意义：{@code >= 0} 沿用该功率，{@code < 0} 按新放置处理
-     * @return 是否真的写入了
-     */
-    public static boolean absorbCell(Level level, BlockPos pos, BlockState host, Cell cell, int redstonePower) {
-        if (cell == null) {
-            return false;
-        }
-        return switch (cell.kind()) {
-            case MATERIAL, LAVA -> PhaseHelper.fillWithPhase(level, pos, host, cell.filling());
-            case REDSTONE -> {
-                if (redstonePower < 0) {
-                    yield org.liquidphase.redstone.RedstoneBlocks.setRedstonePhase(level, pos, host);
-                }
-                org.liquidphase.redstone.RedstoneBlocks.setRedstonePhase(level, pos, redstonePower);
-                yield true;
-            }
-            case ELEMENT -> org.liquidphase.element.ElementBlocks.absorbBlock(level, pos, host, cell.element());
-        };
-    }
-
-    /**
      * {@return 该宿主格现在能否吸收 {@code cell} 的内容}（<b>唯一门控选择源</b>）
+     * <p>
+     * 判定/门控只有 {@link #cellOf(BlockState)} + 本方法；写入不在本类，吸收走
+     * {@link AbsorptionWrite#writeHost}、合成走 {@link AbsorptionWrite#synthesize}，
+     * 物品直写走 {@link PhaseHelper#fillWithPhase} /
+     * {@link org.liquidphase.redstone.RedstoneBlocks#setRedstonePhase}。
      * <p>
      * 材料/熔岩走 {@link PhaseHelper#canAcceptPhase}（现有填充相可替换性），
      * 红石/元件走 {@link PhaseHelper#canAcceptExtra}（条目为空 + 填充相为 none 或熔岩）。

@@ -40,7 +40,8 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * <p>
  * 覆盖：观察者（单脉冲、接力、反馈时钟、观察中继器/比较器/红石线/红石相、五个朝向、随机模糊、
  * 周期 2/3/4/5 的 1-tick 脉冲列车、脉冲期内再触发、宿主自己排刻、驱动原版灯/线/中继器、
- * 元件→原版观察者、原版中继器→原版观察者、比较器数值变化不触发观察者、中继器 locked 翻转让观察者脉冲）、
+ * 元件→原版观察者、原版中继器→原版观察者、比较器数值变化不触发观察者、中继器 locked 翻转让观察者脉冲、
+ * **原版中继器被填充态中继器宿主锁存**（直接采原版中继器的 LOCKED））、
  * 中继器（1/4 档、短脉冲、双段链、随机输入模糊）、比较器（比较/减法、连续增量）。
  */
 public final class ElementTimingTest implements FabricClientGameTest {
@@ -144,6 +145,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
         index = add(scenes, index, feet, Scene::observerFuzz);
         index = add(scenes, index, feet, Scene::comparatorNotPulsingObserver);
         index = add(scenes, index, feet, Scene::repeaterLockPulsesObserver);
+        index = add(scenes, index, feet, Scene::vanillaRepeaterLatch);
         index = add(scenes, index, feet, Scene::repeaterDelay1);
         index = add(scenes, index, feet, Scene::repeaterDelay4);
         index = add(scenes, index, feet, Scene::repeaterShortPulse);
@@ -859,6 +861,74 @@ public final class ElementTimingTest implements FabricClientGameTest {
                         setRepeaterPowered(level, repeater.cell().east(), false);
                         setRepeaterPowered(level, vRepeater.cell().east(), false);
                     }
+                }
+            };
+        }
+
+        /**
+         * 原版中继器被**填充态中继器宿主**侧向锁存（B6 主注入点的行为级波形）。
+         * <p>
+         * 实验组：{@code main} 是原版中继器（FACING=NORTH），它东侧是填充态中继器宿主
+         * （FACING=EAST，即输出面朝 WEST，正对 main 的侧向锁存输入）。
+         * 对照组：同一几何，但东侧换成真实原版中继器。
+         * <p>
+         * 探针不采 POWERED，而是直接采两个 main 中继器的 {@code LOCKED}：
+         * "vanilla 读取方能否读到填充态宿主的侧向信号"只有这个属性会反映出来。
+         */
+        static Scene vanillaRepeaterLatch(TestSingleplayerContext sp, BlockPos plot) {
+            return new Scene("vanilla repeater latch", plot) {
+                Side main;
+                Side side;
+                Side vMain;
+                Side vSide;
+
+                @Override
+                void build(ServerLevel level) {
+                    // 实验组：原版中继器 + 填充态中继器宿主。宿主在 main.east()，
+                    // FACING=EAST → 输出面 WEST，正对 main 的侧向锁存输入。
+                    main = vanillaSide(level, origin, Blocks.REPEATER, Direction.NORTH);
+                    side = elementSide(level, main.cell().east(), PhaseExtra.Kind.REPEATER, Direction.EAST);
+                    // 对照组：原版中继器 + 真实原版中继器。
+                    vMain = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
+                    vSide = vanillaSide(level, vMain.cell().east(), Blocks.REPEATER, Direction.EAST);
+                    // 显式钉住侧向真实中继器的朝向（输出面 WEST，正对 vMain），不依赖
+                    // vanillaSide 对 HORIZONTAL_FACING/FACING 的属性识别。
+                    level.setBlockAndUpdate(vSide.cell(), level.getBlockState(vSide.cell())
+                        .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.EAST));
+                    // 结构上仍加入两个 main；实际采样走下面的 sample 覆盖（采 LOCKED）。
+                    elementProbes.add(main.cell());
+                    vanillaProbes.add(vMain.cell());
+                }
+
+                @Override
+                void reset(ServerLevel level) {
+                    // 装配余震之后把两侧侧向元件都恢复成未供电/未点亮。
+                    PhaseExtras.set(level, side.cell(),
+                        PhaseExtra.withPowered(PhaseExtras.get(level, side.cell()), false));
+                    setRepeaterPowered(level, vSide.cell(), false);
+                }
+
+                @Override
+                void drive(ServerLevel level, int tick) {
+                    if (tick == 6 || tick == 34) {
+                        // 实验组：写旁路表（默认 WORLD 通知）→ 形状更新驱动 main.updateShape；
+                        // 对照组：翻真实侧向中继器的 POWERED → 原版 updateShape。
+                        PhaseExtras.set(level, side.cell(),
+                            PhaseExtra.withPowered(PhaseExtras.get(level, side.cell()), true));
+                        setRepeaterPowered(level, vSide.cell(), true);
+                    } else if (tick == 20) {
+                        PhaseExtras.set(level, side.cell(),
+                            PhaseExtra.withPowered(PhaseExtras.get(level, side.cell()), false));
+                        setRepeaterPowered(level, vSide.cell(), false);
+                    }
+                }
+
+                @Override
+                void sample(ServerLevel level) {
+                    elementWave.add(level.getBlockState(main.cell())
+                        .getValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED));
+                    vanillaWave.add(level.getBlockState(vMain.cell())
+                        .getValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED));
                 }
             };
         }

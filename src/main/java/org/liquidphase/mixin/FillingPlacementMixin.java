@@ -19,8 +19,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * （冰/霜冰/黑曜石/红石线/真实中继器·比较器·侦测器）时，改写为"宿主 + 对应填充相"，
  * 而不是用材料覆盖宿主。
  * <p>
- * <b>0.2.6：判定与写入统走 {@link PhaseAbsorption#cellOf} /
- * {@link PhaseAbsorption#canAbsorbCell} / {@link PhaseAbsorption#absorbCell}。</b>
+ * <b>0.2.6：判定/门控统走 {@link PhaseAbsorption#cellOf} +
+ * {@link PhaseAbsorption#canAbsorbCell}；吸收写入由
+ * {@link org.liquidphase.phase.AbsorptionWrite#writeHost} /
+ * {@link org.liquidphase.phase.AbsorptionWrite#synthesize} 接管。</b>
  * 以前这里对红石线与元件各写一份分支，于是"新增一种填充相"必须在四个 mixin 各补一遍，
  * 漏掉一处就少一条组装路径——用户反馈的"冰/黑曜石好了但中继器/比较器/侦测器填充不全"
  * 正是这个结构问题的表现。

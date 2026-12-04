@@ -118,12 +118,30 @@ for ver, jar in jars():
 
         # 0.2.3 起：线格放行推广为"相材料格放行"（PhaseCellReplaceMixin），placeBlock 捕获
         # 推广为"相材料格"（liquidphase$captureCell）。0.2.6 起捕获改名为 captureCell，
-        # 并统一由 PhaseAbsorption.cellOf 判定；保留 0.2.3 的旧探针名以复核历史包。
-        # 这样本脚本可以同时对 dist 里的历史包做复核（旧包没有新 mixin 属正常）。
+        # 并统一由 PhaseAbsorption.cellOf 判定；0.2.8 方案 A 又把吸收写入迁到
+        # Level.setBlock 改写层（FillingPlacementMixin.liquidphase$rewrite + AbsorptionWrite），
+        # captureCell 已删除。各分支保留历史探针名，脚本可同时复核 dist 里的历史包。
         vmod = json.loads(z.read('fabric.mod.json'))
         vstr = str(vmod['version'])
         vnum = tuple(int(x) for x in re.match(r'(\d+)\.(\d+)\.(\d+)', vstr).groups())
-        if vnum >= (0, 2, 6):
+        if vnum >= (0, 2, 8):
+            # 0.2.8 方案 A：吸收改写层在 Level.setBlock HEAD（FillingPlacementMixin），
+            # BlockItemMixin 的 captureCell/afterPlaceBlock 已删除。探针改查改写主体
+            # 与 AbsorptionWrite 助手（预写/回滚/合成）。
+            replace_mixin = z.read('org/liquidphase/mixin/PhaseCellReplaceMixin.class')
+            filling_placement = z.read('org/liquidphase/mixin/FillingPlacementMixin.class')
+            block_item = z.read('org/liquidphase/mixin/BlockItemMixin.class')
+            piston_base = z.read('org/liquidphase/mixin/PistonBaseBlockMixin.class')
+            has_replace_mixin = b'liquidphase$phaseCellIsReplaceableForHost' in replace_mixin
+            has_phase_write = (b'liquidphase$rewrite' in filling_placement
+                               and 'org/liquidphase/phase/AbsorptionWrite.class' in names)
+            # 0.2.6：单一判定源 + 无玩家/落点格子装配必须在包里。
+            has_unified_cell = (b'PhaseAbsorption' in block_item
+                                and b'liquidphase$assembleElement' in block_item)
+            has_piston_hooks = (b'liquidphase$markDestroyListSetBlock' in piston_base
+                                or b'liquidphase$destroyListAffect' in piston_base)
+            has_piston_strip = b'liquidphase$stripCarriedPhase' in piston_base
+        elif vnum >= (0, 2, 6):
             replace_mixin = z.read('org/liquidphase/mixin/PhaseCellReplaceMixin.class')
             block_item = z.read('org/liquidphase/mixin/BlockItemMixin.class')
             piston_base = z.read('org/liquidphase/mixin/PistonBaseBlockMixin.class')

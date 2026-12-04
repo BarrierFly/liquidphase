@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * 下落方块落位（{@code FallingBlockEntity.tick()}）落进"相材料格"的放行与吸收。
+ * 下落方块落位（{@code FallingBlockEntity.tick()}）落进"相材料格"的放行判定（吸收见改写层）。
  * 相材料格口径是 {@link PhaseAbsorption#cellOf} 一份判定（冰/霜冰/黑曜石、红石线、
  * 真实元件方块、熔岩源全在内）。
  * <p>
@@ -34,10 +34,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * "要放的是相容宿主"。其它下落方块（沙子、砂砾、混凝土粉末……）保持
  * {@code ItemStack.EMPTY}，行为与原版完全一致，仍然会在红石线上弹成物品。
  * <p>
- * 落位写方块时一并写入吸收到的相：判定/写入与交互层同源（{@link PhaseAbsorption#cellOf} +
- * {@link PhaseAbsorption#absorbCell}），红石格沿用原线功率。
+ * 落位吸收由改写层 {@code FillingPlacementMixin} 的 {@code Level.setBlock} HEAD 方向 2 接管；
+ * 本 mixin 只负责"空物品上下文替换"的放行判定。
  * <p>
- * 两个注入都用 {@code require = 1}：原版 {@code tick()} 每个版本都调这两处，
+ * 注入用 {@code require = 1}：原版 {@code tick()} 每个版本都调这一处，
  * 万一某个版本没命中就该构建/启动失败，而不是静默退回"看起来正常、其实没生效"。
  */
 @Mixin(FallingBlockEntity.class)
@@ -79,24 +79,4 @@ public abstract class FallingBlockIntoWireMixin {
         return state.getBlock().asItem() instanceof BlockItem item
             ? new ItemStack(item) : ItemStack.EMPTY;
     }
-
-    //? if 26.3 {
-    /*@Redirect(
-        method = "tick",
-        at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;setBlockAndUpdate(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z"),
-        require = 1)
-    private boolean liquidphase$writeWithPhase(Level level, BlockPos pos, BlockState state) {
-        return level.setBlockAndUpdate(pos, state);
-    }
-     *///?} else {
-    @Redirect(
-        method = "tick",
-        at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"),
-        require = 1)
-    private boolean liquidphase$writeWithPhase(Level level, BlockPos pos, BlockState state, int flags) {
-        return level.setBlock(pos, state, flags);
-    }
-    //?}
 }

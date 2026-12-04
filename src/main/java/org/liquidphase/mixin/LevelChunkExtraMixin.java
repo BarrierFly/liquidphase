@@ -26,9 +26,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 只比 {@code getBlock()}：同一方块换状态（楼梯形状、含水、我们的 {@code filling}）保留条目——
  * {@code filling} 的写入路径由 {@code PhaseHelper} 自己负责清条目（同格只表达一个相）。
  * 客户端是纯镜像：清理由服务端广播的 {@code extra_update(0)} 驱动。
+ * <p>
+ * 热路径（0.2.8）：HEAD 先用 {@code previous.getBlock() != state.getBlock() &&
+ * previous.getBlock() instanceof PhaseCapable} 做廉价预筛，只有确实需要记录条目时才分配
+ * {@code int[2]}；其余情况（含客户端）push 静态只读哨兵帧 {@code NO_CAPTURE}。
+ * 任何分支都只 push 一次、RETURN 都 pop 一次，嵌套同 chunk 重入仍然安全。
  */
 @Mixin(LevelChunk.class)
 public abstract class LevelChunkExtraMixin {
+
+    /** 无捕获帧：静态只读哨兵，{@code [1]==0} 时 sweep 直接 return（finally 仍会 pop）。 */
+    @Unique
+    private static final int[] LIQUIDPHASE$NO_CAPTURE = {PhaseExtra.EMPTY, 0};
 
     @Unique
     private static final ThreadLocal<java.util.Deque<int[]>> LIQUIDPHASE$CAPTURES = ThreadLocal.withInitial(java.util.ArrayDeque::new);
@@ -63,23 +72,22 @@ public abstract class LevelChunkExtraMixin {
     @Unique
     private void liquidphase$capture(BlockPos pos, BlockState state) {
         LevelChunk self = (LevelChunk) (Object) this;
-        int[] frame = {PhaseExtra.EMPTY, 0};
+        int[] frame = LIQUIDPHASE$NO_CAPTURE;
+        // 客户端纯镜像，不记条目（哨兵帧仍会 push/pop 配对）。
+        if (!self.getLevel().isClientSide()) {
+            BlockState previous = self.getBlockState(pos);
+            // 条目只合法存在于宿主格；真实元件/线上的条目是本次吸收预写的，不能兜底弹出。
+            // 先做廉价预筛：只有"换成另一个方块、且旧方块是宿主"才需要查表。
+            if (previous.getBlock() != state.getBlock()
+                && previous.getBlock() instanceof org.liquidphase.phase.PhaseCapable) {
+                int entry = PhaseExtras.get(self.getLevel(), pos);
+                if (!PhaseExtra.isEmpty(entry)) {
+                    frame = new int[]{entry, 1};
+                }
+            }
+        }
+        // 任何分支都只 push 一次；无捕获时 push 只读哨兵帧。
         LIQUIDPHASE$CAPTURES.get().push(frame);
-        if (self.getLevel().isClientSide()) {
-            return;
-        }
-        BlockState previous = self.getBlockState(pos);
-        // 条目只合法存在于宿主格；真实元件/线上的条目是本次吸收预写的，不能兜底弹出。
-        if (previous.getBlock() == state.getBlock()
-            || !(previous.getBlock() instanceof org.liquidphase.phase.PhaseCapable)) {
-            return;
-        }
-        int entry = PhaseExtras.get(self.getLevel(), pos);
-        if (entry == PhaseExtra.EMPTY) {
-            return;
-        }
-        frame[0] = entry;
-        frame[1] = 1;
     }
 
     @Unique

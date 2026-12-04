@@ -8,6 +8,7 @@
     "VanillaElementSignalMixin",
     "VanillaElementPriorityMixin",
     "VanillaElementSupportMixin",
+    "VanillaElementHangingSupportMixin",
     "ElementBlocksControlInputAccessor",
     "BlockBehaviourMixin",
     "BlockStateBaseMixin",

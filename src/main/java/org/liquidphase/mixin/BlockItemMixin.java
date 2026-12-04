@@ -35,8 +35,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   <li>红石相不再占状态，放置/吸收只写旁路表（{@link PhaseExtras}）；</li>
  *   <li>元件相（中继器/比较器/侦测器）用**普通右键**放置——潜行右键保留原版
  *       "放在宿主上面一格"的语义；</li>
- *   <li>相材料吸收（冰/霜冰/黑曜石/熔岩源/红石线/真实元件方块 ↔ 宿主）走同一条
- *       {@link PhaseAbsorption#cellOf} 判定 + {@link PhaseAbsorption#absorbCell} 写入。</li>
+ *   <li>相材料吸收（冰/霜冰/黑曜石/熔岩源/红石线/真实元件方块 ↔ 宿主）判定/门控走
+ *       {@link PhaseAbsorption#cellOf} + {@link PhaseAbsorption#canAbsorbCell}，吸收写入由
+ *       改写层 {@code AbsorptionWrite} 接管；(a0)/(a) 的物品直写仍走
+ *       {@code RedstoneBlocks.setRedstonePhase} / {@link PhaseHelper#fillWithPhase}。</li>
  * </ul>
  * <p>
  * <b>0.2.6 修正</b>：以前"落点格是相材料格"的三分支（线/材料/元件）在这里与
