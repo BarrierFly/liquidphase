@@ -249,6 +249,33 @@ public final class ElementBlocks {
     }
 
     /**
+     * {@return 该条目实体化后的真实原版元件方块状态；非元件返回 {@code null}}
+     * <p>
+     * 保留朝向/延迟/比较模式/锁存/供电，供宿主破坏时的“存活则保留”路径使用。
+     * 与 {@link #pseudoState(int)} 的区别：伪状态只用于硬度和工具判定，参数全是默认值。
+     */
+    public static BlockState materializedState(int extra) {
+        return switch (PhaseExtra.kind(extra)) {
+            case REPEATER -> Blocks.REPEATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, PhaseExtra.facing(extra))
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.DELAY, PhaseExtra.delay(extra) + 1)
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.LOCKED, PhaseExtra.locked(extra))
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.POWERED, PhaseExtra.powered(extra));
+            case COMPARATOR -> Blocks.COMPARATOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, PhaseExtra.facing(extra))
+                .setValue(net.minecraft.world.level.block.ComparatorBlock.MODE,
+                    PhaseExtra.subtractMode(extra)
+                        ? net.minecraft.world.level.block.state.properties.ComparatorMode.SUBTRACT
+                        : net.minecraft.world.level.block.state.properties.ComparatorMode.COMPARE)
+                .setValue(net.minecraft.world.level.block.ComparatorBlock.POWERED, PhaseExtra.powered(extra));
+            case OBSERVER -> Blocks.OBSERVER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.ObserverBlock.FACING, PhaseExtra.facing(extra))
+                .setValue(net.minecraft.world.level.block.ObserverBlock.POWERED, PhaseExtra.powered(extra));
+            default -> null;
+        };
+    }
+
+    /**
      * {@return 该元件在瞄准里是否**优先于宿主**（G-(c)，用户口径：宿主任意朝上的面都算元件）}
      * <p>
      * 判据只有两条：

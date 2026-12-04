@@ -10,9 +10,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.liquidphase.phase.PhaseAbsorption;
 import org.liquidphase.phase.PhaseCapable;
+import org.liquidphase.phase.PistonPhaseOps;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
@@ -35,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * {@code ItemStack.EMPTY}，行为与原版完全一致，仍然会在红石线上弹成物品。
  * <p>
  * 落位吸收由改写层 {@code FillingPlacementMixin} 的 {@code Level.setBlock} HEAD 方向 2 接管；
- * 本 mixin 只负责"空物品上下文替换"的放行判定。
+ * 本 mixin 负责"空物品上下文替换"的放行判定，并在 {@code fall} 入口剥掉下落状态携带的相。
  * <p>
  * 注入用 {@code require = 1}：原版 {@code tick()} 每个版本都调这一处，
  * 万一某个版本没命中就该构建/启动失败，而不是静默退回"看起来正常、其实没生效"。
@@ -45,6 +47,21 @@ public abstract class FallingBlockIntoWireMixin {
 
     @Shadow
     public abstract BlockState getBlockState();
+
+    /**
+     * 相不随下落方块移动：{@code fall} 的方块状态参数一律剥掉材料填充相，与活塞移动状态
+     * （{@link PistonPhaseOps#stripCarriedPhase}）同一口径。
+     * <p>
+     * 原格的移除钩子（{@code BlockStateBaseMixin.liquidphase$removed}）负责实体化/弹出相，
+     * 下落实体只携带无相宿主。{@code stripCarriedPhase} 只改 {@code filling}，含水标志在底层
+     * 逻辑里保留；而 {@code FallingBlockEntity.fall} 本来就会把 {@code WATERLOGGED} 清掉。
+     * <p>
+     * {@code fall} 是静态方法，因此处理器也必须是静态的。
+     */
+    @ModifyVariable(method = "fall", at = @At("HEAD"), argsOnly = true)
+    private static BlockState liquidphase$stripCarriedPhase(BlockState state) {
+        return PistonPhaseOps.stripCarriedPhase(state);
+    }
 
     /** {@return 落点格是不是"会被宿主吸收的相材料格"} */
     private static boolean liquidphase$isPhaseCell(Level level, BlockPos pos) {

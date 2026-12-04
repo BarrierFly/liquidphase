@@ -190,13 +190,13 @@ public abstract class BlockStateBaseMixin {
     // ------------------------------------------------------------------
     // 破坏保留（规划 §3.0.3）/活塞路径（0.2.3）：旧状态被移除时相的去向。
     // 四条路径（movedByPiston 与原格内容共同区分）：
-    //   ① 普通破坏（!moved、原格空气、非破坏列表）→ 破坏保留：相实体化留原格；
-    //      元件无法实体化 → 掉落对应物品（0.2.7，J-1：与原版"支撑消失时 dropResources"一致）。
+    //   ① 普通破坏（!moved、原格空气、非破坏列表）→ 尝试原位保留：实体化后的真实方块
+    //      通过 canSurvive 才留下；红石线/元件失去支撑时改掉对应物品。
     //   ② 活塞破坏列表摧毁（!moved + PistonPhaseOps 标记）→ 相弹出为物品。
     //   ③ 推动覆盖（moved、原格 = 移塞方块）→ 相弹出为物品（相不随方块移动）。
-    //   ④ 拉动/剩余清理（moved、原格空气）→ 任意填充相实体化留在原位
-    //      （元件无法实体化，掉落对应物品）。
-    //   ⑤ 方块被另一个方块直接替换（非活塞、非破坏列表、非"方块写入流程内部"）→ J-1 也掉。
+    //   ④ 拉动/剩余清理（moved、原格空气）→ 与 ① 相同：能存活就留下，否则掉落。
+    //   ⑤ 方块被另一个方块直接替换（非活塞、非破坏列表、非"方块写入流程内部"）→
+    //      **统一不弹出物品**，只清旁路条目；材料相随旧状态消失。
     // 熔岩相经由 getFluidState 的 createLegacyBlock 在普通破坏时天然留下熔岩源，这里只补固体相。
     // ------------------------------------------------------------------
 
@@ -220,13 +220,12 @@ public abstract class BlockStateBaseMixin {
      * 旁路表条目的清理点由移除路径与 {@code LevelChunkExtraMixin} 共同负责：
      * 移除钩子会先读条目做实体化/掉落，随后按 {@link PhaseExtras.Notify#INSIDE_BLOCK_WRITE}
      * 清表；如果某条路径的移除钩子没跑（例如不带 UPDATE_NEIGHBORS 的写入），
-     * {@code LevelChunkExtraMixin} 的 RETURN 兜底会补一次掉落 + 清表。
+     * {@code LevelChunkExtraMixin} 的 RETURN 兜底只清表，不再弹出物品。
      * <p>
-     * 弹出口径（0.2.3，用户拍板 / 0.2.7 J-1）：固相掉对应物品（冰/霜冰无物品即消失、黑曜石掉黑曜石）；
-     * 熔岩相在"液体物品"功能开启时掉熔岩物品、关闭时消失；红石相掉红石粉；元件掉对应物品
-     * ——**所有破坏来源都掉**（玩家拆、爆炸、宿主被破坏、活塞、方块替换）。
-     * 实体化口径：材料相实体化为真实方块（熔岩相 = 熔岩源），红石相留对应功率红石线；
-     * 元件无法实体化，按弹出口径掉物品。
+     * 原格保留口径：熔岩相 = 熔岩源；固相 = 对应真实方块；红石相 = 对应功率红石线；
+     * 元件相 = 对应参数的原版元件方块。保留前统一走 {@code canSurvive}：能存活才留下，
+     * 否则按 {@link org.liquidphase.phase.PhaseDrops} 掉落（冰/霜冰无物品）。
+     * 活塞破坏列表/推动覆盖仍走“弹出物品”口径；被另一个方块直接替换统一不弹出物品。
      */
     private void liquidphase$removed(Level level, BlockPos pos, BlockState self, BlockState newState,
                                      boolean movedByPiston) {
@@ -255,23 +254,20 @@ public abstract class BlockStateBaseMixin {
             // ② 活塞破坏列表摧毁 → 弹出。
             popItems = true;
         } else if (!cellAir) {
-            // ⑤ 方块被另一个方块直接替换：J-1 也掉**元件**（原版元件方块被替换时会 dropResources）。
-            //    材料相仍按既有设计随状态一起消失，不在这里改成"掉材料"。
-            if (hasEntry && org.liquidphase.phase.PhaseExtra.isElement(extra)) {
-                liquidphase$popPhase(level, pos, self, extra);
-            }
+            // ⑤ 方块被另一个方块直接替换：统一不弹出物品。
+            //    材料相随旧状态一起消失；红石/元件条目只清表，由那次方块写入流程自己发通知。
             if (hasEntry) {
                 org.liquidphase.phase.PhaseExtras.set(level, pos, org.liquidphase.phase.PhaseExtra.EMPTY,
                     org.liquidphase.phase.PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
             }
             return;
         } else {
-            // ① 普通破坏 → 破坏保留（实体化）。
+            // ① 普通破坏 → 尝试原位保留，存活条件由 PhaseRetention 统一判定。
         }
         if (popItems) {
             liquidphase$popPhase(level, pos, self, extra);
         } else {
-            liquidphase$materializePhase(level, pos, self, extra, movedByPiston);
+            org.liquidphase.phase.PhaseRetention.retainOrDrop(level, pos, self, extra);
         }
         if (hasEntry) {
             // 这次移除本身就是一次方块写入流程：基础通道由它自己发。
@@ -287,29 +283,6 @@ public abstract class BlockStateBaseMixin {
             Block.popResource(level, pos, stack);
         }
     }
-
-    /** 实体化到原格（普通破坏保留 / 活塞"留在原位"口径）。 */
-    private void liquidphase$materializePhase(Level level, BlockPos pos, BlockState self, int extra, boolean movedByPiston) {
-        if (org.liquidphase.phase.PhaseExtra.isElement(extra)) {
-            // 元件无法实体化成方块：**任何破坏来源都掉落对应物品**（0.2.7，J-1）。
-            // 原版依据：掉落表带 survives_explosion；DiodeBlock.neighborChanged 在 !canSurvive 时
-            // dropResources + removeBlock；活塞路径本来就掉。
-            ItemStack stack = org.liquidphase.element.ElementBlocks.itemFor(org.liquidphase.phase.PhaseExtra.kind(extra));
-            if (!stack.isEmpty()) {
-                Block.popResource(level, pos, stack);
-            }
-            return;
-        }
-        if (org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
-            org.liquidphase.redstone.RedstoneBlocks.materializeWire(level, pos,
-                org.liquidphase.phase.PhaseExtra.power(extra));
-            return;
-        }
-        if (level.getBlockState(pos).isAir()) {
-            level.setBlock(pos, PhaseHelper.materializedPhase(self), Block.UPDATE_ALL);
-        }
-    }
-
 
     // 26.3：红石线连接判定经 BSB.shouldRedstoneWireConnectTo
     //? if 26.3 {

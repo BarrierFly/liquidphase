@@ -110,6 +110,8 @@ public final class PhaseSelfTest {
             // 相容宿主覆盖面（docs/host-coverage-audit.md §4 的逐项回归，0.1.13）
             checkSolidPhaseCollision(level, base);
             checkBreakRetainEverywhere(level, base);
+            checkRetentionSurvival(level, base);
+            checkFallingPhaseStrip(level, base);
             checkAdjacentLavaFilling(level, base);
             checkPlacementAbsorption(level, base);
             checkBucketInteraction(level, base);
@@ -2996,6 +2998,87 @@ public final class PhaseSelfTest {
     }
 
     /**
+     * 原位保留统一走“实体化后能否存活”：红石线/元件失去支撑时掉落，支撑还在时留下真实方块；
+     * 材料相（冰等）仍按原来的破坏保留。
+     */
+    private static void checkRetentionSurvival(ServerLevel level, BlockPos base) {
+        BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
+
+        // (1) 有支撑：元件宿主被破坏 → 原格留下真实中继器，参数保留。
+        BlockPos supported = base.offset(28, 1, 34);
+        level.setBlockAndUpdate(supported.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(supported, slab);
+        ElementBlocks.place(level, supported, slab, PhaseExtra.Kind.REPEATER, Direction.WEST);
+        int repeaterExtra = PhaseExtras.get(level, supported);
+        level.destroyBlock(supported, false);
+        BlockState kept = level.getBlockState(supported);
+        assertTrue("retention: supported element stays as a real repeater (got " + kept.getBlock() + ")",
+            kept.is(Blocks.REPEATER)
+                && kept.getValue(net.minecraft.world.level.block.RepeaterBlock.FACING) == Direction.WEST
+                && kept.getValue(net.minecraft.world.level.block.RepeaterBlock.DELAY)
+                    == PhaseExtra.delay(repeaterExtra) + 1);
+        level.setBlockAndUpdate(supported, Blocks.AIR.defaultBlockState());
+
+        // (2) 无支撑：元件宿主被破坏 → 不强行留元件，原格空气、条目清空。
+        BlockPos unsupported = base.offset(28, 2, 34);
+        level.setBlockAndUpdate(unsupported.below(), Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(unsupported, slab);
+        ElementBlocks.place(level, unsupported, slab, PhaseExtra.Kind.REPEATER, Direction.WEST);
+        level.destroyBlock(unsupported, false);
+        assertTrue("retention: unsupported element is not forced into the cell (got "
+                + level.getBlockState(unsupported).getBlock() + ")",
+            level.getBlockState(unsupported).isAir()
+                && PhaseExtras.get(level, unsupported) == PhaseExtra.EMPTY);
+        level.setBlockAndUpdate(unsupported, Blocks.AIR.defaultBlockState());
+
+        // (3) 有支撑：红石相宿主被破坏 → 留下对应功率的真实红石线。
+        BlockPos wireSupported = base.offset(30, 1, 34);
+        level.setBlockAndUpdate(wireSupported.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(wireSupported, slab);
+        PhaseExtras.set(level, wireSupported, PhaseExtra.redstone(9));
+        level.destroyBlock(wireSupported, false);
+        BlockState wire = level.getBlockState(wireSupported);
+        assertTrue("retention: supported redstone phase stays as a wire (got " + wire.getBlock() + ")",
+            wire.is(Blocks.REDSTONE_WIRE));
+        level.setBlockAndUpdate(wireSupported, Blocks.AIR.defaultBlockState());
+
+        // (4) 无支撑：红石相宿主被破坏 → 不强行留线，原格空气、条目清空。
+        BlockPos wireUnsupported = base.offset(30, 2, 34);
+        level.setBlockAndUpdate(wireUnsupported.below(), Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(wireUnsupported, slab);
+        PhaseExtras.set(level, wireUnsupported, PhaseExtra.redstone(9));
+        level.destroyBlock(wireUnsupported, false);
+        assertTrue("retention: unsupported redstone phase is not forced into the cell (got "
+                + level.getBlockState(wireUnsupported).getBlock() + ")",
+            level.getBlockState(wireUnsupported).isAir()
+                && PhaseExtras.get(level, wireUnsupported) == PhaseExtra.EMPTY);
+        level.setBlockAndUpdate(wireUnsupported, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(supported.below(), Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(wireSupported.below(), Blocks.AIR.defaultBlockState());
+    }
+
+    /** 下落方块不携带材料相；起点按普通破坏保留相。 */
+    private static void checkFallingPhaseStrip(ServerLevel level, BlockPos base) {
+        BlockPos origin = base.offset(32, 1, 34);
+        level.setBlockAndUpdate(origin.below(), Blocks.AIR.defaultBlockState());
+        BlockState phased = PhaseHelper.withPhase(Blocks.OAK_STAIRS.defaultBlockState(), Phase.ICE);
+        level.setBlockAndUpdate(origin, phased);
+        net.minecraft.world.entity.item.FallingBlockEntity falling = net.minecraft.world.entity.item.FallingBlockEntity.fall(
+            level, origin, phased);
+        try {
+            assertTrue("falling block strips its filling phase (got "
+                    + PhaseHelper.getPhase(falling.getBlockState()) + ")",
+                PhaseHelper.getPhase(falling.getBlockState()) == Phase.NONE);
+            assertTrue("falling block origin keeps the materialized phase (got "
+                    + level.getBlockState(origin).getBlock() + ")",
+                level.getBlockState(origin).is(Blocks.ICE));
+        } finally {
+            falling.discard();
+            level.setBlockAndUpdate(origin, Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    /**
      * 台阶/蜡烛/营火（1.21.10+ 另有干化恶魂）自己覆写 {@code canPlaceLiquid}/{@code placeLiquid}，
      * 遮住了 {@code PhaseCapable} 的熔岩分支（audit §4.3，0.1.13 修）：
      * "相邻熔岩按形状灌入"必须重新成立。这里直接调宿主的遮蔽方法——
@@ -4234,25 +4317,20 @@ public final class PhaseSelfTest {
         level.setBlockAndUpdate(observerToolPos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(observerToolPos.below(), Blocks.AIR.defaultBlockState());
 
-        // J：所有破坏来源都掉元件。走"方块被另一个方块直接替换"路径（非活塞、非破坏列表）。
+        // J：方块被另一个方块直接替换时统一不弹出物品，只清旁路条目。
         BlockPos dropPos = origin.offset(4, 0, 0);
         level.setBlockAndUpdate(dropPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(dropPos, slab);
         ElementBlocks.place(level, dropPos, slab, PhaseExtra.Kind.COMPARATOR, Direction.NORTH);
         int entryBefore = PhaseExtras.get(level, dropPos);
-        net.minecraft.world.item.ItemStack expectedDrop = org.liquidphase.phase.PhaseDrops.droppedItem(
-            PhaseHelper.getPhase(level.getBlockState(dropPos)), entryBefore);
         int itemsBefore = liquidphase$countItemEntities(level, dropPos);
         level.setBlock(dropPos, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         int itemsAfter = liquidphase$countItemEntities(level, dropPos);
         int entryAfter = PhaseExtras.get(level, dropPos);
-        // 实体查询在 SERVER_STARTED 尚未索引新实体，所以"是否掉落"用 PhaseDrops 的纯函数输出
-        // 与"条目被移除路径消费"两条一起断言；实体计数只在能索引到时要求增加。
-        int expectedCount = expectedDrop.isEmpty() ? 0 : 1;
-        assertTrue("J: a comparator element drops when its host block is replaced (before=" + itemsBefore
-                + ", after=" + itemsAfter + ", expected=" + expectedDrop + ", entry="
+        assertTrue("J: direct host replacement clears the element without popping an item (before="
+                + itemsBefore + ", after=" + itemsAfter + ", entry="
                 + PhaseExtra.describe(entryBefore) + " -> " + PhaseExtra.describe(entryAfter) + ")",
-            expectedCount == 1 && itemsAfter >= itemsBefore && PhaseExtra.isEmpty(entryAfter));
+            itemsAfter == itemsBefore && PhaseExtra.isEmpty(entryAfter));
         level.setBlockAndUpdate(dropPos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(dropPos.below(), Blocks.AIR.defaultBlockState());
 

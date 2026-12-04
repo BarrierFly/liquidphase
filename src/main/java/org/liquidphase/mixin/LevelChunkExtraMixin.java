@@ -17,10 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>
  * 正常路径是方块移除钩子（{@code onRemove} / {@code affectNeighborsAfterRemoval}）读条目、
  * 按移除原因决定实体化/掉落，再清表——所以这里**不能**在 {@code setBlockState} HEAD 提前清掉，
- * 否则移除钩子读不到条目（"吸收/破坏保留/掉落"全部失效）。
+ * 否则移除钩子读不到条目（"吸收/破坏保留"全部失效）。
  * <p>
  * 这里改成：HEAD 只记录旧条目，RETURN 时若旧条目**仍在**（说明移除钩子这次没有执行，例如
- * 某些不带 UPDATE_NEIGHBORS 的写入路径），才按"被替换"口径补一次掉落 + 清表。
+ * 某些不带 UPDATE_NEIGHBORS 的写入路径），才按"被替换"口径清表。
+ * **被另一个方块直接替换统一不弹出物品**：材料相随旧状态消失，红石/元件条目只清表。
  * 从空气换成方块（装配/放置）不受影响：那时候本来就没有条目。
  * <p>
  * 只比 {@code getBlock()}：同一方块换状态（楼梯形状、含水、我们的 {@code filling}）保留条目——
@@ -106,11 +107,6 @@ public abstract class LevelChunkExtraMixin {
                 return;
             }
             Level level = self.getLevel();
-            net.minecraft.world.item.ItemStack drop = org.liquidphase.phase.PhaseDrops.droppedItem(
-                org.liquidphase.phase.PhaseHelper.getPhase(self.getBlockState(pos)), frame[0]);
-            if (!drop.isEmpty()) {
-                net.minecraft.world.level.block.Block.popResource(level, pos, drop);
-            }
             PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
         } finally {
             LIQUIDPHASE$CAPTURES.get().pop();

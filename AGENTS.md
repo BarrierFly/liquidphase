@@ -34,6 +34,7 @@
 | 相容宿主标记接口 + 桶/流体默认方法 | `phase/PhaseCapable.java`（只实现熔岩分支）+ `phase/WaterloggedPhaseCapable.java`（含水宿主走原版含水默认实现）；传送门三件套由 `mixin/PortalPhaseCapableMixin.java` 接入基接口 |
 | 瞄准与直接挖相（含整格宿主/形状表宿主的命中判定） | `phase/PhaseTargeting.java` |
 | 状态级核心 mixin（流体态/光照/随机刻/破坏保留/邻居） | `mixin/BlockStateBaseMixin.java` |
+| 宿主破坏时相的原位保留/掉落判定（按实体化后 `canSurvive`） | `phase/PhaseRetention.java`（材料相→真实方块，红石相→红石线，元件相→真实元件方块；不能存活才掉 `PhaseDrops`） |
 | 自带状态注入器（1.21.1+） | `state/PhaseStateRefresher.java` + `mixin/state/*` + `state/*Duck` |
 | 桶/放置/交互 mixin | `mixin/BucketItem*Mixin.java`、`mixin/BlockItemMixin.java`（0.2.6 起：相材料格/熔岩源/真实元件方块统一走 `PhaseAbsorption.cellOf`；宿主物品落位后由改写层 `AbsorptionWrite.writeHost` 写相/写表；元件装配不要求有玩家，且认命中格与落点格）；`mixin/PhaseCellReplaceMixin.java`（相材料格对相容宿主物品可替换；取代 0.2.2 的 `RedstoneWireReplaceMixin`）+ `mixin/FillingReplaceMixin`（接受层）+ `mixin/FillingPlacementMixin`（`Level.setBlock` 通用改写层，同样委托 `PhaseAbsorption`）；遮蔽宿主的熔岩分支在 `mixin/SlabLiquidMixin.java` + `mixin/HostPlaceLiquidMixin.java`（0.1.13，audit §4.3）。原 `BucketUseMixin`（0.1.13）、`PlacementMixin`（0.2.3：熔岩源 getStateForPlacement 改写并入统一捕获）已删除 |
 | 冻结接线 | `mixin/ServerLevelMixin.java`（`tickChunk` ≤1.20.1 / `tickPrecipitation` 1.21.1+） |
@@ -46,7 +47,7 @@
 | 活塞路径与弹出物品（0.2.3） | `phase/PistonPhaseOps.java`（破坏列表线程内标记 + 移动状态剥相）+ `mixin/PistonBaseBlockMixin.java`（`moveBlocks` 两处重定向）+ `phase/PhaseDrops.java`（"相 → 弹出物品"纯函数）；黑曜石相推不动在 `BlockStateBaseMixin.getPistonPushReaction` |
 | 元件相（中继器/比较器/侦测器） | `element/ElementBlocks.java`（放置/破坏/信号/计划刻/锁存/右键调档/红石线连接规则；`extraOfBlock` 让真实元件方块成为可吸收的相材料格）+ `element/ElementRenderSupport.java`（子模型 id / 朝向 / 逐列抬升 / 材料相覆盖层与图层选择）+ `mixin/ElementShapeUpdateMixin.java`（状态级 `updateShape`）+ `mixin/ElementTuningMixin.java`（右键调档，服务端 `useItemOn` RETURN）+ `mixin/RedStoneWireBlockMixin.java`（线连元件宿主）；一致性审计见 `docs/element-consistency-audit.md` |
 | 原版读取方兼容（B6，0.2.9 修复） | `mixin/VanillaElementSignalMixin.java`（`getControlInputSignal` / 1.19.4 `getAlternateSignalAt`：守卫查**源格**条目，委托前回退到读取方格）+ `mixin/VanillaElementPriorityMixin.java`（正前方格条目）+ `mixin/VanillaElementSupportMixin.java`（`ItemFrame.survives`）+ `mixin/VanillaElementHangingSupportMixin.java`（`HangingEntity.survives`，画等直接子类） |
-| 旁路表一致性 | `mixin/LevelChunkExtraMixin.java`（方块被换成另一个方块时清条目；HEAD 廉价预筛 + 静态哨兵帧）；`BlockStateBaseMixin` 的 onRemove/放置路径（写 `filling != none` 时清条目） |
+| 旁路表一致性 | `mixin/LevelChunkExtraMixin.java`（方块被换成另一个方块时清条目、**不弹出物品**；HEAD 廉价预筛 + 静态哨兵帧）；`BlockStateBaseMixin` 的 onRemove/放置路径（写 `filling != none` 时清条目） |
 | 动态渲染（两代 API） | `client/PhaseDynamicModelLegacy.java`（≤1.21.1，接管 `liquidphase:block/dynamic`）/ `client/PhaseDynamicModelModern.java`（1.21.10+，包装宿主 `BlockStateModel`） |
 | 资源包兼容合并（§3.7，0.1.17） | `client/PhasePackMerge.java`（ResourceManager 代理 + 栈顶合并）+ `client/PhasePackMergeCore.java`（纯 Gson 合并核心）+ `mixin/client/PhaseLoaderMixin.java`（≤1.21.1 挂 `ModelManager.loadBlockStates`，1.21.10+ 挂 `BlockStateModelLoader.loadBlockStates`）+ 片段 `assets/liquidphase/phase_parts/<id>.json`（生成器产出） |
 | 配置 | `LiquidPhaseConfig.java`（`packMerge` 控制资源包合并，默认开） |
@@ -660,7 +661,7 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 | **G. 挖掘语义** | 掉落补创造守卫（1.19.4–1.21.1 用 `isCreative()`、其余 `preventsBlockDrops()`）；硬度按条目对应的原版元件方块（中继器/比较器 instabreak、侦测器 3.0+正确工具）；瞄准 = **侦测器整格且始终优先，中继器/比较器命中宿主任意朝上的面**（`getDirection() == UP`），其余算宿主 | `ElementBlocks.mine` / `miningPseudoState` / `isTargeted`、`mixin/ServerPlayerGameModeMixin.java`、`BlockStateBaseMixin.getDestroyProgress` |
 | **H. `hasCavity` 空形状与无表面列** | **按用户口径不动**：不新增拒绝、不设阈值、无表面列照旧落 0（同一根杆/红条允许被拆成两截） | `ElementBlocks.hasCavity` / `ElementRenderSupport.columnTop` 未改 |
 | **I. 碰撞与粒子** | 不加碰撞（碰撞不算元件作为元件的行为）；补**点亮中继器**的红石粒子（原版唯一有粒子的元件），注入 `ClientLevel.doAnimateTick` 的 TAIL（与宿主 `animateTick` 同一节奏/随机源） | `ElementBlocks.animateTick`、`mixin/client/PhaseElementParticleMixin.java` |
-| **J. 非玩家破坏不掉元件** | **所有破坏来源都掉**：玩家拆、爆炸、宿主被替换、活塞、冲水；`LevelChunkExtraMixin` 改成"HEAD 记旧条目、RETURN 时若未被移除钩子消费才按替换口径补掉落+清表"（不再提前清表，避免吃掉吸收/破坏保留） | `BlockStateBaseMixin.liquidphase$removed` / `materializePhase`、`mixin/LevelChunkExtraMixin.java` |
+| **J. 元件掉落与相保留** | 宿主破坏时按 `PhaseRetention`：实体化后的真实方块 `canSurvive` 才留下（材料相→真实方块，红石相→红石线，元件相→真实元件方块），否则掉对应物品；活塞覆盖/破坏列表/冲水仍掉；**被另一个方块直接替换统一不弹出物品，只清表** | `BlockStateBaseMixin.liquidphase$removed`、`phase/PhaseRetention.java`、`mixin/LevelChunkExtraMixin.java` |
 | **K. 比较器模拟量绕过 I/O 门控** | `exposed` 提到 `comparatorInput` 最外层：输入面被宿主完整盖住时，容器/炼药锅/唱片机/展示框/探测铁轨的模拟量也不再读 | `ElementBlocks.comparatorInput` |
 | **L. 客户端也写表** | 中继器锁存重算只在 `!level.isClientSide()` 时写表；客户端 `locked` 只由 `extra_update` 驱动 | `ElementBlocks.onUpdateShape` |
 
@@ -838,7 +839,7 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 
 `-Dliquidphase.selftest=true`（或环境变量 `LIQUIDPHASE_SELFTEST=true`）启动服务端会在
 `ServerLifecycleEvents.SERVER_STARTED` 跑 `selftest/PhaseSelfTest`，断言数为
-**0.2.9 实测 1.19.4/1.20.1/1.21.1 = 627、1.21.10 = 626、1.21.11 = 625、26.3 = 624，全部 0 failed**。
+**实测 1.19.4/1.20.1/1.21.1 = 633、1.21.10 = 632、1.21.11 = 631、26.3 = 630，全部 0 failed**。
 0.2.9 新增 B6 行为回归：T3 改用原版"源格/读取方"参数约定并补 `RepeaterBlock.LOCKED` 行为断言、
 侦测器不参与 `diodesOnly`；T2（吸收后输入/输出面红石线连接态，含下半砖宿主）、
 T4（宿主进功率 9 线格、相邻线功率一致）、T11（活塞把普通宿主推进比较器格 → 掉落、无吸收）、
@@ -943,6 +944,8 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
 | 水 → 含熔岩 | 变为含黑曜石相 + 嘶声（邻居凝固路径不变；水桶直接浇含熔岩相宿主仍拒绝，0.1.17 决策） |
 | 破坏含冰楼梯 | 掉楼梯 + 原地留冰；准星瞄楼梯就按楼梯速度挖，瞄相才按冰算 |
 | 破坏含黑曜石楼梯 | 瞄露出的黑曜石部分需钻石镐；瞄楼梯本体正常速度；破坏后留黑曜石 |
+| 玩家正常挖含相宿主 | 宿主战利品正常掉落；相按实体化后 `canSurvive` 留下或掉落，不会因原位保留吞掉宿主掉落 |
+| 含相宿主变下落方块 | 起点保留相，下落实体剥掉相，落地后不再携带 |
 | 树叶含水/含冰 | 冰相显示内缩覆盖层、树叶宿主仍可见；`filling=none` 时显示树叶原貌 |
 | 含水楼梯 + 低温降水 | 冻结成含冰相；光照够时融回水相 |
 | 空桶左键水源 | 掉"水"物品；右键放流体；无桶返还 |
@@ -965,14 +968,14 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
 | 右键放元件 | 手持中继器/比较器/侦测器，**普通右键**宿主 → 元件贴在宿主表面；**潜行右键**仍是原版放在宿主上面一格；点**旁边**的方块让元件"落进"宿主格也能装配；不要求有玩家（发射器/命令/其它 mod 同样装配） |
 | 元件方块作相材料格 | 宿主放进/写进/落进中继器·比较器·侦测器方块所在格 → 吸收成元件相，继承朝向/延迟/模式/锁定/供电 |
 | 元件放置前提 | 整格方块/上半砖拒绝；已有填充相或旁路条目的格子拒绝 |
-| 破坏元件 | 左键命中元件：清条目 + 掉落对应物品，宿主保留；破坏宿主时元件随宿主消失、不额外掉落 |
+| 破坏元件 | 左键命中元件：清条目 + 掉落对应物品，宿主保留；破坏宿主时元件按“实体化后能否存活”留下真实元件方块或掉物品 |
 | 元件信号 | 中继器/比较器 FACING = 输入面，输出 = `facing.getOpposite()`；侦测器 FACING = 观察面，观察面邻居变化 2 tick 后翻 powered、再 2 tick 复位；**输入面/输出面/观察面/侧向 alternate/锁存两侧面都按宿主相应面是否露出判定**；红石线可连到元件宿主的允许面；侦测器支持上下朝向 |
 | 元件渲染 | 中继器/比较器只画杆 + 红条，逐 1/16 像素列搭在宿主顶面（台阶上两根杆/红条有落差）；侦测器只画 16×16 五官/输出口裁切面（6 朝向预烘焙、固定在方块内、在宿主相应表面外侧 0.01），不画底板/锁存条/侦测器侧面 |
 | 材料相透明度（0.2.5） | 冰/霜冰覆盖层走 TRANSLUCENT、黑曜石走 CUTOUT（逐 quad），半透明冰透出下方宿主、玻璃板上的黑曜石不被拖进排序层；`VoxelShape.max` 坐标按 (z, x) 传（x/z 不对称宿主上的杆/红条不再错位） |
 | 右键调档（0.2.5） | 宿主无使用键交互时右键：中继器延迟 1→2→3→4→1、比较器比较↔减法；手持方块右键仍是放置、手持元件仍是装配；箱子/告示牌/活板门保持原版交互；侦测器不可调 |
 | 充水冲落（0.2.5） | 含红石相/元件的宿主被水充入 → 弹出红石粉/元件物品后正常含水；材料相（冰/霜冰/黑曜石/熔岩）仍按既有规则拒绝水；可冲落判定按条目种类实时判断 |
 | 中继器锁存 | 侧向二极管在**露出**的侧脸输入时锁定、停止翻转（逻辑锁定；锁形视觉未实现） |
-| 活塞推动/拉回含相宿主（0.2.3） | 黑曜石填充相推不动（推动失败、方块原地不动、无掉落）；其余填充相不随方块移动：推动覆盖/破坏列表摧毁 → 弹出物品（黑曜石掉黑曜石、冰/霜冰无物品、熔岩相按液体物品开关掉熔岩物品或消失、红石相掉红石粉、元件掉对应物品），粘性拉动/剩余清格 → 相实体化留在原位（冰→冰块、熔岩→熔岩源、红石相→对应功率红石线、元件掉物品） |
+| 活塞推动/拉回含相宿主（0.2.3） | 黑曜石填充相推不动（推动失败、方块原地不动、无掉落）；其余填充相不随方块移动：推动覆盖/破坏列表摧毁 → 弹出物品（黑曜石掉黑曜石、冰/霜冰无物品、熔岩相按液体物品开关掉熔岩物品或消失、红石相掉红石粉、元件掉对应物品），粘性拉动/剩余清格 → 按存活条件保留或掉落（冰→冰块、熔岩→熔岩源、红石相→对应功率红石线、元件有支撑→真实元件方块，否则掉物品） |
 | 传送门宿主 | 下界门/末地门/末地折跃门可含材料相，且补注入 `WATERLOGGED` 后含水语义与其他宿主一致（水桶灌/取、流体态、带相拒水）；含冰/霜冰/黑曜石时整格碰撞堵住传送门（预期） |
 | 旁路表持久化 | 30 s 自动保存 + 关服保存；重启后红石功率/元件参数保持；`world/data/liquidphase_<dimension>.dat` 存在 |
 | 旁路表同步 | 进入世界/加载区块/切维度后客户端能看到红石/元件；服务端写表后同维度所有玩家收到更新（含尚未开始追踪的玩家） |
@@ -1127,8 +1130,8 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
    - **Sodium/光影**：渲染走 Fabric Rendering API（Indigo），未承诺 Sodium 兼容。
    - **`getRenderShape` 对全部相宿主状态强制 `MODEL`**：红石/元件存在性在状态里看不出来；
      隐形宿主（barrier/light/告示牌）的 blockstate 模型本身没有 `elements`，不会凭空多出几何。
-   - 红石相没有弱充能方块能力；**任何破坏来源都会掉元件**（玩家拆、爆炸、宿主被替换、
-     活塞、冲水；创造模式与"侦测器没带正确工具"不掉，0.2.7 J-1）。
+   - 红石相没有弱充能方块能力；**破坏宿主时元件按“实体化后能否存活”留下或掉落**；
+     活塞覆盖/破坏列表/冲水仍掉；被另一个方块直接替换统一不掉、只清表。直接拆元件时创造模式与"侦测器没带正确工具"不掉，0.2.7 J-1）。
    - **中继器/比较器只渲染杆与红条**：原版 2px 平滑石底板、锁存条不画；杆/红条按
      1/16 像素列贴宿主顶面，楼梯高半格那侧的杆会升到方块顶面之上（"每像素搭最高处"
      的直接结果）。

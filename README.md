@@ -34,11 +34,14 @@
 - **含冰 / 含霜冰**：雨天低温下"含水的方块"会冻结成含冰相（原版只会冻水源方块，本 mod 把判定扩展到宿主）；
   冰相在光照足够时融化回水相；下界/水蒸发维度融化时直接消失。
   霜冰相按原版 AGE 0–3 的裂纹推进与相邻融化规则演化（`frosted_0`…`frosted_3`）。
-- **破坏保留**：破坏含相方块 → 掉落固相战利品，该格留成真实熔岩源 / 黑曜石 / 冰 / 霜冰。
+- **破坏保留 / 存活判定**：破坏含相方块 → 先按原版掉落宿主战利品，然后尝试把相留在原格：
+  材料相变成真实熔岩源 / 黑曜石 / 冰 / 霜冰；红石相变成红石线（保留原功率，随后像原版一样按邻居重算）；
+  元件相变成对应朝向/延迟/模式的原版元件方块。
+  **只有实体化后的方块在该位置能存活时才留下，否则掉落对应物品**（冰/霜冰没有物品）。
+  因此红石线/中继器/比较器/侦测器在宿主消失、下方又没有支撑时会正常掉落，不会被强行留在空中。
+  **被另一个方块直接替换时不弹出相/条目物品**：材料相随旧状态消失，红石/元件条目只清表。
   **含相方块本身可以像原版方块一样正常破坏**：准星落在宿主露出的部分就按宿主材质挖，落在相露出的部分才按相材质挖
   （`filling=none` 的兄弟状态参与命中判定，形状表型宿主也不会误判）。
-  > ⚠️ 带 `offsetType` 的 4–5 个宿主（`hanging_roots`、`mangrove_propagule`、`pointed_dripstone`、
-  > `small_dripleaf`、26.3 的 `sulfur_spike`）例外：破坏时**不留下相**。
 - **收走相**：功能三开启时空桶左键；关闭时空桶右键。固体相（冰/霜冰/黑曜石）不响应右键收取。
 - **放置吸收**：拿冰/黑曜石物品指向可含水方块 → 写入该格；把可含水方块放进冰/黑曜石/熔岩源所在的格子 → 吸收该相。
 - **碰撞**：宿主相和填充相独立生效；红石相不加碰撞。
@@ -107,7 +110,8 @@
    → 元件贴到宿主表面。**潜行右键**仍是原版"把元件放在宿主上面一格"（需要真实元件方块时用它）。
    点**旁边**的方块、让元件"落进"宿主格也能装配（与冰/黑曜石/红石粉的手势一致）；
    发射器/命令/其它 mod 放下元件物品同样会装配（不要求有玩家）。
-   左键元件先拆元件并掉落对应物品，宿主保留；元件只能放在顶面有空腔的宿主上
+   左键元件先拆元件并掉落对应物品，宿主保留；破坏宿主时元件按“实体化后能否存活”处理
+   （有支撑就留下真实元件方块，没支撑才掉物品）。元件只能放在顶面有空腔的宿主上
    （整格方块、上半砖放不下）。
    装好之后再**普通右键**（宿主本身没有使用键交互时）可以调档：
    中继器延迟 1→2→3→4→1、比较器在比较/减法之间切换。
@@ -185,7 +189,7 @@
   活塞推入元件格也保持原版摧毁语义。
 - 条目在原版替换通知之前写入；比较器输出在改写点直读仍存活的方块实体，红石线
   继承旧状态功率。宿主替换真实元件不会额外掉物品；宿主格已有条目被非宿主替换时
-  仍按原版 J-1 语义掉落并清条目。
+  统一不弹出物品，只清条目。
 - **合成路径**：其他 mod 把真实元件/线写进宿主格时，不产生方块实体，而是得到
   “宿主 + 元件条目”，初始功率 0 并发送世界通知；这是兼容性口径，不是原版元件。
 - 原版无坐标的 `isSignalSource()` 仍无法识别填充态元件；有坐标的 vanilla 信号读取
@@ -202,9 +206,10 @@
 1. **旧存档不兼容**：`filling` 的取值域已变更（8 个材料类别），旧状态无法映射。
 2. **元件只能放在有顶面空腔的宿主**：下半砖/下半楼梯等可以（足迹内存在 `top < 1` 的列），
    整格方块、上半砖拒绝。
-3. **填充相一律不随活塞移动**：黑曜石填充相一律推不动；其余填充相被推/拉走时
-   留在原格（被覆盖/摧毁 → 弹出物品；被清空 → 实体化留原位），红石/元件条目同样不随动
-   （覆盖/摧毁弹出物品，拉动清格时红石相留对应功率红石线、元件掉物品）。
+3. **填充相不随活塞或下落方块移动**：黑曜石填充相一律推不动；其余填充相被推/拉走时
+   留在原格（被覆盖/摧毁 → 弹出物品；被清空 → 按存活条件保留或掉落），红石/元件条目同样不随动。
+   下落方块（钟乳石、脚手架等）在起点保留相，实体本身被剥掉相，落地后不再携带。
+   粘性拉回/剩余清格时红石相留对应功率红石线；元件在能存活时留下真实元件方块，否则掉物品。
 4. **中继器 `locked` 只做逻辑锁定**，不显示原版的锁形。
 5. **1.19.4–1.21.11 所有相宿主方块（所有状态）都走 CUTOUT**：红石外壳是透明底贴图，
    因此失去原版 SOLID 的 mipmap（视觉/性能取舍）；26.3 由贴图透明度自动推导。
@@ -251,7 +256,11 @@ One block = solid phase (the block itself) + at most one contained phase.
 - **Ice / frosted ice**: during cold precipitation, water-containing blocks freeze (vanilla only freezes water source blocks;
   this mod extends the check to hosts). Ice melts back to water when lit; in water-evaporating dimensions it simply disappears.
   Frosted ice follows the vanilla AGE 0–3 crack progression and neighbour rules (`frosted_0`…`frosted_3`).
-- **Breaking keeps the phase**: breaking a phased block drops the host loot and leaves the real lava/obsidian/ice/frosted ice block behind.
+- **Breaking keeps the phase when it can survive**: breaking a phased block drops the host loot, then tries to leave the
+  real phase block behind: material phase → real lava/obsidian/ice/frosted ice; redstone phase → a wire at its power
+  (then re-evaluated immediately like vanilla); element phase → a real repeater/comparator/observer with its facing/delay/mode. The block is kept only if
+  `canSurvive` succeeds at the cell; otherwise the phase item drops (ice/frosted ice have no item). Direct replacement
+  by another block never pops phase/entry items: the material phase disappears and redstone/element entries are cleared.
   The phased block itself breaks like a vanilla block: aim at a part where the host is exposed and it mines at host speed,
   aim at an exposed phase and it mines as the phase material.
 - **Removing the phase**: empty bucket with left-click when feature 3 is on (right-click when it is off). Solid phases cannot be collected.
@@ -377,10 +386,11 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
 1. **Old worlds are incompatible**: the `filling` value domain changed (8 material classes); old states cannot be mapped.
 2. **Elements only fit hosts with top-face cavity**: bottom slabs / bottom stairs work (some column has `top < 1`);
    full blocks and top slabs are refused.
-3. **Phases never travel with pistons**: obsidian-filled hosts are unpushable; other fillings stay at the
-   origin cell when the host is pushed/pulled (popped as items when covered/destroyed, materialized in place when
-   the origin is cleared), and redstone/element entries likewise (popped as items on the pop paths; on the pull path
-   redstone leaves a wire at its power and elements drop their item).
+3. **Phases never travel with pistons or falling blocks**: obsidian-filled hosts are unpushable; other fillings stay at the
+   origin cell when the host is pushed/pulled (popped as items when covered/destroyed, retained-or-dropped by survival
+   when the origin is cleared), and redstone/element entries likewise. On the pull path redstone leaves a wire at its
+   power and elements stay as real blocks when they can survive, otherwise drop their item. Falling blocks (pointed
+   dripstone, scaffolding, …) keep the phase at the origin and the falling state is stripped before it lands.
 4. **Repeater `locked` only implements the logical lock**, without the vanilla lock-bar visual.
 5. **On 1.19.4–1.21.11 every state of every phase host uses CUTOUT**: the redstone shell is a cutout texture, so
    vanilla SOLID mipmaps are lost (a visual/performance trade-off); 26.3 derives the layer from texture transparency.

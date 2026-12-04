@@ -3,16 +3,24 @@ package org.liquidphase.mixin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.liquidphase.LiquidPhaseConfig;
+import org.liquidphase.phase.Phase;
+import org.liquidphase.phase.PhaseCapable;
+import org.liquidphase.phase.PhaseExtra;
+import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.phase.PhaseRetention;
 import org.liquidphase.phase.PhaseTargeting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -30,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 元件与宿主同格：改写后的判定顺序是
  * ① 瞄准元件（侦测器整格 / 中继器·比较器命中朝上的面）→ 拆元件、宿主保留；
  * ② 否则瞄准确实是固相/红石相 → 挖相；
- * ③ 都不是 → 原版破坏宿主（元件随宿主消失，按 J-1 掉落）。
+ * ③ 都不是 → 原版破坏宿主（元件按实体化后能否存活留下真实元件方块或掉物品）。
  */
 @Mixin(ServerPlayerGameMode.class)
 public abstract class ServerPlayerGameModeMixin {
@@ -84,5 +92,40 @@ public abstract class ServerPlayerGameModeMixin {
             PhaseTargeting.minePhase(this.player, level, pos, state);
             cir.setReturnValue(true);
         }
+    }
+
+    /**
+     * 普通宿主破坏时保持原版宿主掉落。
+     * <p>
+     * 原位保留相会在移除回调里用 {@code setBlock} 把冰/黑曜石/红石线/元件写回同一格；
+     * {@code LevelChunk.setBlockState} 随后发现格子已不是刚写入的空气，返回 null，
+     * 于是 {@code Level.removeBlock} 返回 false，原版 {@code destroyBlock} 会跳过
+     * {@code block.playerDestroy}（宿主战利品）。
+     * <p>
+     * 这里只把“移除回调确实把方块换成了相实体化结果”的 false 纠正成 true；真正的
+     * 移除失败（例如受保护、已经变回原方块）仍返回 false。
+     */
+    @Redirect(
+        method = "destroyBlock",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerLevel;removeBlock(Lnet/minecraft/core/BlockPos;Z)Z"))
+    private boolean liquidphase$keepHostLoot(ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        BlockState before = level.getBlockState(pos);
+        int extra = PhaseExtras.get(level, pos);
+        boolean removed = level.removeBlock(pos, movedByPiston);
+        if (removed) {
+            return true;
+        }
+        BlockState after = level.getBlockState(pos);
+        if (before.getBlock() instanceof PhaseCapable
+            && (PhaseHelper.getPhase(before) != Phase.NONE || !PhaseExtra.isEmpty(extra))) {
+            BlockState target = PhaseRetention.materializedState(before, extra);
+            if (target != null && after.getBlock() == target.getBlock()) {
+                // 移除回调把相实体化/写成红石线或真实元件了；按原版“移除成功”继续走宿主掉落。
+                return true;
+            }
+        }
+        return false;
     }
 }

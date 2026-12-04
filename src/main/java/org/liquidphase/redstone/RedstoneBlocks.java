@@ -36,7 +36,7 @@ import org.liquidphase.phase.PhaseHelper;
  *   <li>输出（{@code getSignal}）：镜像原版红石线（DOWN 不输出），被宿主覆盖的面不输出。</li>
  *   <li>接收：相邻红石线/红石相宿主按"线规则"直读功率（-1 衰减），其他信号源经
  *       {@code level.getSignal} 指向暴露面时供电；邻居变化 → 立即重算。</li>
- *   <li>破坏保留：破坏含红石相的宿主 → 掉宿主战利品 + 原格留下对应功率的原版红石线。</li>
+ *   <li>破坏保留：破坏含红石相的宿主 → 掉宿主战利品；红石线能存活时留在原格，否则掉红石粉。</li>
  * </ul>
  * <b>0.2.7</b>：写表后的邻居通知统一由 {@code PhaseNotifications} 按"原版一次 setBlock"口径发出
  * （放置 = {@code onPlace} + 形状；功率变化 = 形状 + 本格与 6 邻居；拆除 = 移除路径），
@@ -256,15 +256,9 @@ public final class RedstoneBlocks {
         //?}
         Block.popResource(level, pos, new ItemStack(Items.REDSTONE));
     }
-    /** 破坏保留：含红石相的宿主被破坏 → 原格留下对应功率的原版红石线。 */
-    public static void materializeWire(Level level, BlockPos pos, int power) {
-        if (!(level instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        if (!serverLevel.getBlockState(pos).isAir()) {
-            return;
-        }
-        serverLevel.setBlock(pos, Blocks.REDSTONE_WIRE.defaultBlockState()
-            .setValue(BlockStateProperties.POWER, power), Block.UPDATE_ALL);
+    /** {@return 对应功率的原版红石线状态；能否留在原格由 {@code canSurvive} 判定。 */
+    public static BlockState wireState(int power) {
+        return Blocks.REDSTONE_WIRE.defaultBlockState()
+            .setValue(BlockStateProperties.POWER, power);
     }
 }
