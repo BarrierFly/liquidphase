@@ -5,6 +5,10 @@
   "minVersion": "0.8",
   "mixins": [
     "RedstoneSignalMixin",
+    "VanillaElementSignalMixin",
+    "VanillaElementPriorityMixin",
+    "VanillaElementSupportMixin",
+    "ElementBlocksControlInputAccessor",
     "BlockBehaviourMixin",
     "BlockStateBaseMixin",
     "BlockItemMixin",

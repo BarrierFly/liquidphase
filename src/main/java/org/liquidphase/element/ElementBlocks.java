@@ -145,7 +145,7 @@ public final class ElementBlocks {
     }
 
     /**
-     * 吸收真实元件方块到宿主格：清材料相/含水，再写入继承来的条目。
+     * 兼容助手：写入观察到的元件条目；落位状态改写与预写由 AbsorptionWrite 负责。
      * <p>
      * <b>0.2.7：原样继承</b>。朝向/延迟/模式/锁定/供电一律照抄；比较器额外把原方块实体里的
      * {@code OutputSignal} 读进条目的 {@code power}（吸收瞬间输出就正确）。不补初始结算、不额外排刻：
@@ -159,21 +159,7 @@ public final class ElementBlocks {
         if (PhaseExtra.isEmpty(extra)) {
             return false;
         }
-        // 比较器：把原方块实体的输出信号带进条目（读在写状态之前——写状态会删掉方块实体）。
-        if (PhaseExtra.kind(extra) == PhaseExtra.Kind.COMPARATOR) {
-            // 端到端路径上比较器的方块实体在写条目之前就被 setBlock 删掉了，所以这里先读暂存值
-            // （LevelChunkExtraMixin 在 setBlockState HEAD 记下的 OutputSignal），再退回读方块实体。
-            int captured = org.liquidphase.phase.ElementSignals.take(pos);
-            if (captured != Integer.MIN_VALUE) {
-                extra = PhaseExtra.withPower(extra, captured);
-            } else if (level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity entity) {
-                extra = PhaseExtra.withPower(extra, entity.getOutputSignal());
-            }
-        }
-        BlockState stripped = PhaseHelper.withoutFillingAndWater(host);
-        if (stripped != host) {
-            level.setBlock(pos, stripped, Block.UPDATE_ALL);
-        }
+        extra = org.liquidphase.phase.AbsorptionWrite.observedElement(level, pos, host, extra);
         PhaseExtras.set(level, pos, extra, PhaseExtras.Notify.NONE);
         return true;
     }
@@ -262,7 +248,7 @@ public final class ElementBlocks {
     }
 
     /** 放置时的初始判断（中继器 = 输入 > 0；比较器 = 原版 shouldTurnOn）。 */
-    private static boolean shouldTurnOnOnPlace(Level level, BlockPos pos, BlockState host, int extra) {
+    public static boolean shouldTurnOnOnPlace(Level level, BlockPos pos, BlockState host, int extra) {
         return switch (PhaseExtra.kind(extra)) {
             case REPEATER -> inputSignal(level, pos, host, extra) > 0;
             case COMPARATOR -> shouldTurnOn(level, pos, host, extra);
@@ -395,7 +381,8 @@ public final class ElementBlocks {
         if (direction != PhaseExtra.facing(extra)) {
             return 0;
         }
-        if (!RedstoneBlocks.exposed(host, direction.getOpposite())) {
+        if (host.getBlock() instanceof org.liquidphase.phase.PhaseCapable
+            && !RedstoneBlocks.exposed(host, direction.getOpposite())) {
             return 0;
         }
         if (!PhaseExtra.powered(extra)) {
@@ -715,7 +702,8 @@ public final class ElementBlocks {
      * "红石相 = 红石线、元件 = 二极管信号源"补齐分支；其余完全照原版。
      */
     private static int controlInput(Level level, BlockPos pos, BlockState host, Direction side, boolean diodesOnly) {
-        if (!RedstoneBlocks.exposed(host, side)) {
+        if (host.getBlock() instanceof org.liquidphase.phase.PhaseCapable
+            && !RedstoneBlocks.exposed(host, side)) {
             return 0;
         }
         BlockPos neighbourPos = pos.relative(side);

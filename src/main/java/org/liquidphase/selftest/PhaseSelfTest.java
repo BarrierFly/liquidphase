@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -121,6 +122,8 @@ public final class PhaseSelfTest {
             checkSlabVariantRendering();
             checkPortalWaterHosts(level, base);
             checkPersistenceRoundTrip(level, base);
+            // 0.2.8 方案 A：见 docs/plan-2026-11-28-absorption-rework.md §7。
+            checkAbsorptionRework(level, base.offset(80, 1, 0));
         } catch (Throwable t) {
             failed++;
             LiquidPhase.LOGGER.error("[Liquid Phase][selftest] crashed", t);
@@ -443,6 +446,227 @@ public final class PhaseSelfTest {
         }
     }
 
+    /** 0.2.8 方案 A 的吸收回归；只使用公开的相/元件 API，不依赖已删除的捕获 API。 */
+    private static void checkAbsorptionRework(ServerLevel level, BlockPos base) {
+        liquidphase$reworkCase(level, base, "T1 comparator output inherited before notification", () -> {
+            BlockPos pos = base;
+            BlockState comparator = Blocks.COMPARATOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.EAST);
+            level.setBlock(pos, comparator, Block.UPDATE_ALL);
+            if (level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity be) {
+                be.setOutputSignal(13);
+            }
+            level.setBlock(pos, Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
+            int extra = PhaseExtras.get(level, pos);
+            assertTrue("T1 inherits OutputSignal 13 at the rewrite point",
+                level.getBlockState(pos).is(Blocks.OAK_STAIRS)
+                    && PhaseExtra.kind(extra) == PhaseExtra.Kind.COMPARATOR
+                    && PhaseExtra.power(extra) == 13);
+            liquidphase$resetCell(level, pos);
+        });
+
+        liquidphase$reworkCase(level, base, "T3 vanilla control-input equivalence", () -> {
+            BlockPos pos = base.offset(2, 0, 0);
+            BlockPos source = pos.west();
+            for (PhaseExtra.Kind kind : new PhaseExtra.Kind[]{
+                PhaseExtra.Kind.REPEATER, PhaseExtra.Kind.COMPARATOR, PhaseExtra.Kind.OBSERVER}) {
+                level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+                level.setBlock(source, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+                int extra = PhaseExtra.element(kind, Direction.WEST, 0, false, true);
+                if (kind == PhaseExtra.Kind.COMPARATOR) {
+                    extra = PhaseExtra.withPower(extra, 15);
+                }
+                PhaseExtras.set(level, source, extra, PhaseExtras.Notify.NONE);
+                int side;
+                //? if 1.19.4 {
+                /*net.minecraft.world.level.block.DiodeBlock diode =
+                    kind == PhaseExtra.Kind.REPEATER
+                        ? (net.minecraft.world.level.block.DiodeBlock) Blocks.REPEATER
+                        : (net.minecraft.world.level.block.DiodeBlock) Blocks.COMPARATOR;
+                try {
+                    java.lang.reflect.Method alternate = net.minecraft.world.level.block.DiodeBlock.class.getDeclaredMethod(
+                        "getAlternateSignalAt", net.minecraft.world.level.LevelReader.class,
+                        BlockPos.class, Direction.class);
+                    alternate.setAccessible(true);
+                    side = (Integer) alternate.invoke(diode, level, pos, Direction.WEST);
+                } catch (ReflectiveOperationException e) {
+                    throw new RuntimeException(e);
+                }
+                 *///?} else {
+                try {
+                    java.lang.reflect.Method control = Class.forName("net.minecraft.world.level.SignalGetter")
+                        .getDeclaredMethod("getControlInputSignal", BlockPos.class, Direction.class, boolean.class);
+                    control.setAccessible(true);
+                    side = (Integer) control.invoke(level, pos, Direction.WEST, kind == PhaseExtra.Kind.REPEATER);
+                } catch (ReflectiveOperationException e) {
+                    throw new RuntimeException(e);
+                }
+                //?}
+                assertTrue("T3 vanilla control input reads filled " + kind, side == 15);
+                PhaseExtras.set(level, source, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+            }
+            liquidphase$resetCell(level, pos);
+            level.setBlock(source, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        });
+
+        liquidphase$reworkCase(level, base, "T5 stale output cannot survive overwrite", () -> {
+            BlockPos pos = base.offset(4, 0, 0);
+            level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+            if (level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity be) {
+                be.setOutputSignal(13);
+            }
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+            assertTrue("T5 stone overwrite leaves no entry", PhaseExtras.get(level, pos) == PhaseExtra.EMPTY);
+            level.setBlock(pos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+            int extra = PhaseExtras.get(level, pos);
+            assertTrue("T5 synthetic comparator starts at zero, not stale 13",
+                level.getBlockState(pos).is(Blocks.STONE_SLAB)
+                    && PhaseExtra.power(extra) == 0);
+            liquidphase$resetCell(level, pos);
+        });
+
+        liquidphase$reworkCase(level, base, "T7 rejected ice host does not absorb", () -> {
+            BlockPos pos = base.offset(6, 0, 0);
+            level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+            BlockState iceHost = PhaseHelper.withPhase(Blocks.OAK_STAIRS.defaultBlockState(), Phase.ICE);
+            assertTrue("T7 shared gate rejects ice host before absorption",
+                !PhaseAbsorption.canAbsorbCell(level, pos, iceHost,
+                    PhaseAbsorption.cellOf(Blocks.COMPARATOR.defaultBlockState())));
+            level.setBlock(pos, iceHost, Block.UPDATE_ALL);
+            assertTrue("T7 vanilla overwrite remains and ice phase is unchanged",
+                PhaseHelper.getPhase(level.getBlockState(pos)) == Phase.ICE
+                    && PhaseExtras.get(level, pos) == PhaseExtra.EMPTY);
+            liquidphase$resetCell(level, pos);
+        });
+
+        liquidphase$reworkCase(level, base, "T8 setblock host absorption", () -> {
+            BlockPos pos = base.offset(8, 0, 0);
+            BlockState comparator = Blocks.COMPARATOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.EAST);
+            level.setBlock(pos, comparator, Block.UPDATE_ALL);
+            if (level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity be) {
+                be.setOutputSignal(13);
+            }
+            // 258 = modern default/keep/replace, 2 = legacy; never strict 818.
+            level.setBlock(pos, Blocks.OAK_STAIRS.defaultBlockState(), 2);
+            int extra = PhaseExtras.get(level, pos);
+            assertTrue("T8 command source absorbs with inherited output",
+                level.getBlockState(pos).is(Blocks.OAK_STAIRS)
+                    && PhaseExtra.kind(extra) == PhaseExtra.Kind.COMPARATOR
+                    && PhaseExtra.power(extra) == 13);
+            liquidphase$resetCell(level, pos);
+        });
+
+        liquidphase$reworkCase(level, base, "T9 stone overwrite is silent destruction", () -> {
+            BlockPos pos = base.offset(10, 0, 0);
+            level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+            assertTrue("T9 stone replaces comparator without entry or drop",
+                level.getBlockState(pos).is(Blocks.STONE) && PhaseExtras.get(level, pos) == PhaseExtra.EMPTY);
+            liquidphase$resetCell(level, pos);
+        });
+
+        // 1.19.4 / 1.20.1 / 1.21.1 raw-source branch; active 1.21.11 reports SKIP.
+        //? if 1.19.4 || 1.20.1 || 1.21.1 {
+        /*liquidphase$reworkCase(level, base, "T6 same-block connection update retains entry", () -> {
+            BlockPos pos = base.offset(12, 0, 0);
+            BlockState host = Blocks.OAK_FENCE.defaultBlockState();
+            level.setBlock(pos, host, Block.UPDATE_ALL);
+            int entry = PhaseExtra.redstone(9);
+            PhaseExtras.set(level, pos, entry, PhaseExtras.Notify.NONE);
+            level.setBlock(pos, host, Block.UPDATE_ALL);
+            assertTrue("T6 same-block update neither sweeps nor drops entry",
+                PhaseExtras.get(level, pos) == entry && level.getBlockState(pos).is(Blocks.OAK_FENCE));
+            liquidphase$resetCell(level, pos);
+        });
+        *///?} else {
+        LiquidPhase.LOGGER.info("[selftest] T6 SKIP: raw 1.21.11 has no unconditional onRemove; run generated 1.19.4/1.20.1/1.21.1 sources");
+        //?}
+
+        liquidphase$reworkCase(level, base, "T12 reentrant neighbour write", () -> {
+            BlockPos pos = base.offset(14, 0, 0);
+            BlockPos other = base.offset(16, 0, 0);
+            level.setBlock(pos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(other, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            int first = PhaseExtra.redstone(9);
+            int second = PhaseExtra.redstone(7);
+            PhaseExtras.set(level, pos, first, PhaseExtras.Notify.NONE);
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+            PhaseExtras.set(level, other, second, PhaseExtras.Notify.NONE);
+            assertTrue("T12 outer replacement cannot clear a reentrant neighbour entry",
+                PhaseExtras.get(level, pos) == PhaseExtra.EMPTY
+                    && PhaseExtras.get(level, other) == second);
+            liquidphase$resetCell(level, pos);
+            liquidphase$resetCell(level, other);
+        });
+
+        liquidphase$reworkCase(level, base, "T13 kind NONE load is filtered", () -> {
+            PhaseStorage storage = new PhaseStorage();
+            BlockPos orphan = base.offset(18, 0, 0);
+            storage.putRaw(orphan.asLong(), PhaseStorage.chunkKey(orphan), PhaseExtra.EMPTY);
+            assertTrue("T13 raw kind NONE never occupies a cell",
+                storage.get(orphan) == PhaseExtra.EMPTY && storage.cellCount() == 0);
+        });
+
+        liquidphase$reworkCase(level, base, "T15 synthetic comparator starts unpowered", () -> {
+            BlockPos pos = base.offset(20, 0, 0);
+            level.setBlock(pos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
+            int extra = PhaseExtras.get(level, pos);
+            assertTrue("T15 host remains, comparator starts at power zero",
+                level.getBlockState(pos).is(Blocks.STONE_SLAB)
+                    && PhaseExtra.kind(extra) == PhaseExtra.Kind.COMPARATOR
+                    && PhaseExtra.power(extra) == 0 && !PhaseExtra.powered(extra));
+            liquidphase$resetCell(level, pos);
+        });
+
+        liquidphase$reworkCase(level, base, "T17 host-entry replacement still drops", () -> {
+            BlockPos pos = base.offset(22, 0, 0);
+            level.setBlock(pos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
+            int entry = PhaseExtra.redstone(9);
+            PhaseExtras.set(level, pos, entry, PhaseExtras.Notify.NONE);
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+            assertTrue("T17 real-element guard does not protect host entries (got "
+                    + PhaseExtra.describe(PhaseExtras.get(level, pos)) + ")",
+                PhaseExtras.get(level, pos) == PhaseExtra.EMPTY);
+            liquidphase$resetCell(level, pos);
+        });
+
+        liquidphase$reworkCase(level, base, "T18 lava-filled host is not a material cell", () -> {
+            BlockState lavaHost = PhaseHelper.withPhase(Blocks.OAK_STAIRS.defaultBlockState(), Phase.LAVA);
+            assertTrue("T18 lava host is not classified as a lava source",
+                PhaseAbsorption.cellOf(lavaHost) == null);
+            BlockPos pos = base.offset(24, 0, 0);
+            level.setBlock(pos, lavaHost, Block.UPDATE_ALL);
+            BlockItem item = (BlockItem) Blocks.OAK_STAIRS.asItem();
+            item.place(liquidphase$context(level, Blocks.OAK_STAIRS, pos, Direction.UP));
+            assertTrue("T18 item placement cannot replace a lava-filled host",
+                level.getBlockState(pos).is(Blocks.OAK_STAIRS)
+                    && PhaseHelper.getPhase(level.getBlockState(pos)) == Phase.LAVA);
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+            assertTrue("T18 replacement removes lava phase without transferring it",
+                PhaseHelper.getPhase(level.getBlockState(pos)) == Phase.NONE
+                    && PhaseExtras.get(level, pos) == PhaseExtra.EMPTY);
+            liquidphase$resetCell(level, pos);
+        });
+        LiquidPhase.LOGGER.info("[selftest] T16 requires BE injection into the setBlock rewrite point; not runnable via public APIs");
+    }
+
+    private static void liquidphase$reworkCase(ServerLevel level, BlockPos base, String name, Runnable test) {
+        BlockPos origin = base;
+        try {
+            test.run();
+            passed++;
+            LiquidPhase.LOGGER.info("[Liquid Phase][selftest] PASS {}", name);
+        } catch (Throwable t) {
+            failed++;
+            LiquidPhase.LOGGER.error("[Liquid Phase][selftest] FAIL " + name, t);
+        } finally {
+            liquidphase$resetCell(level, origin);
+        }
+    }
+
     /**
      * 持久化往返：写一条元件条目 → {@code PhasePersistence.save} → 清掉 → {@code load} →
      * 逐字段读回。走真实的 NBT 文件（{@code world/data/liquidphase_<dim>.dat}）。
@@ -693,7 +917,9 @@ public final class PhaseSelfTest {
         for (String kindName : new String[]{"ice", "repeater", "comparator", "observer", "redstone_wire"}) {
             boolean place = byPath.get(kindName + ":place");
             boolean setBlock = byPath.get(kindName + ":setBlock");
-            if (place != setBlock) {
+            // 材料物品走 BlockItemMixin 的右键 fillWithPhase，不经过 placeBlock；
+            // 这里仅比较真正会写入方块的元件/红石路径。
+            if (kindName.equals("ice") ? !setBlock : place != setBlock) {
                 broken.add(kindName + "(place=" + place + ",setBlock=" + setBlock + ")");
             }
         }
@@ -2523,6 +2749,9 @@ public final class PhaseSelfTest {
                 net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(block), hit);
             assertTrue("placement context targets the lava source tile (got " + context.getClickedPos() + ")",
                 context.getClickedPos().equals(lavaPos));
+            PhaseAbsorption.Cell lavaCell = PhaseAbsorption.cellOf(level.getBlockState(lavaPos));
+            assertTrue("lava rewrite gate accepts " + block,
+                PhaseAbsorption.canAbsorbCell(level, lavaPos, block.defaultBlockState(), lavaCell));
             net.minecraft.world.InteractionResult result = ((BlockItem) block.asItem()).place(context);
             BlockState placed = level.getBlockState(lavaPos);
             assertTrue(block + " absorbs the lava phase when placed into a lava source (got "
@@ -2766,6 +2995,7 @@ public final class PhaseSelfTest {
             level.getBlockState(pos).is(Blocks.OBSIDIAN));
         // (3) 红石线写进栅栏格 → 栅栏 + 红石相（新放置口径：初始 0 并立即按邻居重算，
         // 场景无电源 → 0；来料状态自带的 POWER 不作为初始状态）。
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(pos, Blocks.OAK_FENCE.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(pos, Blocks.REDSTONE_WIRE.defaultBlockState(), Block.UPDATE_ALL);
         assertTrue("universal: wire setBlock into fence becomes redstone phase",

@@ -232,6 +232,11 @@ public final class RedstoneBlocks {
         }
     }
 
+    /** 方案 A 改写层预写：只落表，不触发二次 setBlock；原版落位波随后重算功率。 */
+    public static void prewriteAbsorbed(LevelAccessor level, BlockPos pos, int power) {
+        PhaseExtras.set(level, pos, PhaseExtra.redstone(power), PhaseExtras.Notify.NONE);
+    }
+
     /** 自检用：按本格状态现算目标功率（不写表）。 */
     public static int computeTargetPowerForTest(ServerLevel level, BlockPos pos) {
         return computeTargetPower(level, pos, level.getBlockState(pos));

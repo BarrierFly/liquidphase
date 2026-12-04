@@ -31,10 +31,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LevelChunkExtraMixin {
 
     @Unique
-    private int liquidphase$oldEntry;
+    private static final ThreadLocal<java.util.Deque<int[]>> LIQUIDPHASE$CAPTURES = ThreadLocal.withInitial(java.util.ArrayDeque::new);
 
-    @Unique
-    private boolean liquidphase$pendingSweep;
 
     //? if 1.21.10 || 1.21.11 || 26.3 {
     @Inject(method = "setBlockState", at = @At("HEAD"))
@@ -65,50 +63,52 @@ public abstract class LevelChunkExtraMixin {
     @Unique
     private void liquidphase$capture(BlockPos pos, BlockState state) {
         LevelChunk self = (LevelChunk) (Object) this;
-        this.liquidphase$pendingSweep = false;
-        this.liquidphase$oldEntry = PhaseExtra.EMPTY;
+        int[] frame = {PhaseExtra.EMPTY, 0};
+        LIQUIDPHASE$CAPTURES.get().push(frame);
         if (self.getLevel().isClientSide()) {
             return;
         }
         BlockState previous = self.getBlockState(pos);
-        if (previous.getBlock() != state.getBlock()
-            && previous.getBlock() instanceof net.minecraft.world.level.block.ComparatorBlock
-            && self.getLevel().getBlockEntity(pos)
-                instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity entity) {
-            // 比较器即将被替换：趁方块实体还在，把 OutputSignal 记下来给吸收路径用（根因 C）。
-            org.liquidphase.phase.ElementSignals.capture(pos, entity.getOutputSignal());
-        }
-        if (previous.getBlock() == state.getBlock()) {
+        // 条目只合法存在于宿主格；真实元件/线上的条目是本次吸收预写的，不能兜底弹出。
+        if (previous.getBlock() == state.getBlock()
+            || !(previous.getBlock() instanceof org.liquidphase.phase.PhaseCapable)) {
             return;
         }
         int entry = PhaseExtras.get(self.getLevel(), pos);
         if (entry == PhaseExtra.EMPTY) {
             return;
         }
-        this.liquidphase$oldEntry = entry;
-        this.liquidphase$pendingSweep = true;
+        frame[0] = entry;
+        frame[1] = 1;
     }
 
     @Unique
     private void liquidphase$sweep(BlockPos pos) {
-        if (!this.liquidphase$pendingSweep) {
+        int[] frame = LIQUIDPHASE$CAPTURES.get().peek();
+        if (frame == null) {
             return;
         }
-        LevelChunk self = (LevelChunk) (Object) this;
-        int current = PhaseExtras.get(self.getLevel(), pos);
-        if (current != this.liquidphase$oldEntry) {
-            // 移除钩子已经消费并清掉了条目（正常路径）。
-            this.liquidphase$pendingSweep = false;
-            return;
+        try {
+            if (frame[1] == 0) {
+                return;
+            }
+            LevelChunk self = (LevelChunk) (Object) this;
+            int current = PhaseExtras.get(self.getLevel(), pos);
+            if (current != frame[0]) {
+                return;
+            }
+            Level level = self.getLevel();
+            net.minecraft.world.item.ItemStack drop = org.liquidphase.phase.PhaseDrops.droppedItem(
+                org.liquidphase.phase.PhaseHelper.getPhase(self.getBlockState(pos)), frame[0]);
+            if (!drop.isEmpty()) {
+                net.minecraft.world.level.block.Block.popResource(level, pos, drop);
+            }
+            PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
+        } finally {
+            LIQUIDPHASE$CAPTURES.get().pop();
+            if (LIQUIDPHASE$CAPTURES.get().isEmpty()) {
+                LIQUIDPHASE$CAPTURES.remove();
+            }
         }
-        // 移除钩子这次没跑：按"被替换"口径（J-1）掉落后清表。
-        Level level = self.getLevel();
-        net.minecraft.world.item.ItemStack drop = org.liquidphase.phase.PhaseDrops.droppedItem(
-            org.liquidphase.phase.PhaseHelper.getPhase(self.getBlockState(pos)), this.liquidphase$oldEntry);
-        if (!drop.isEmpty()) {
-            net.minecraft.world.level.block.Block.popResource(level, pos, drop);
-        }
-        PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
-        this.liquidphase$pendingSweep = false;
     }
 }

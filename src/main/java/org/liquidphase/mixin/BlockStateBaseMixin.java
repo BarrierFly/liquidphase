@@ -161,7 +161,8 @@ public abstract class BlockStateBaseMixin {
         // 元件不在这里补任何东西：装配路径自己按原版口径排刻/补 locked（{@code ElementBlocks.place}），
         // 吸收真实元件时状态在那个 tick 槽位里已经排好了。
         int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
-        if (org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
+        if (self.getBlock() instanceof org.liquidphase.phase.PhaseCapable
+            && org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
             org.liquidphase.redstone.RedstoneBlocks.neighborChanged(level, pos, self);
         }
     }
@@ -203,13 +204,13 @@ public abstract class BlockStateBaseMixin {
     /*@Inject(method = "onRemove", at = @At("HEAD"))
     private void liquidphase$onRemove(Level level, BlockPos pos, BlockState newState, boolean movedByPiston, CallbackInfo ci) {
         BlockState self = (BlockState) (Object) this;
-        liquidphase$removed(level, pos, self, movedByPiston);
+        liquidphase$removed(level, pos, self, newState, movedByPiston);
     }
      *///?} else {
     @Inject(method = "affectNeighborsAfterRemoval", at = @At("HEAD"))
     private void liquidphase$affectNeighborsAfterRemoval(ServerLevel level, BlockPos pos, boolean movedByPiston, CallbackInfo ci) {
         BlockState self = (BlockState) (Object) this;
-        liquidphase$removed(level, pos, self, movedByPiston);
+        liquidphase$removed(level, pos, self, null, movedByPiston);
     }
     //?}
 
@@ -227,8 +228,19 @@ public abstract class BlockStateBaseMixin {
      * 实体化口径：材料相实体化为真实方块（熔岩相 = 熔岩源），红石相留对应功率红石线；
      * 元件无法实体化，按弹出口径掉物品。
      */
-    private void liquidphase$removed(Level level, BlockPos pos, BlockState self, boolean movedByPiston) {
+    private void liquidphase$removed(Level level, BlockPos pos, BlockState self, BlockState newState,
+                                     boolean movedByPiston) {
+        // B1：旧版本无条件 onRemove，同方块状态更新不是移除。
+        if (newState != null && self.getBlock() == newState.getBlock()) {
+            return;
+        }
         int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
+        // B12：真实元件/线上的条目是吸收预写的；命令补偿波再次进入时不得弹出。
+        if (!org.liquidphase.phase.PhaseExtra.isEmpty(
+                org.liquidphase.element.ElementBlocks.extraOfBlock(self))
+            || org.liquidphase.redstone.RedstoneBlocks.isWire(self)) {
+            return;
+        }
         boolean hasEntry = !org.liquidphase.phase.PhaseExtra.isEmpty(extra);
         boolean hasMaterialPhase = PhaseHelper.getPhase(self) != Phase.NONE;
         if (!hasEntry && !hasMaterialPhase) {

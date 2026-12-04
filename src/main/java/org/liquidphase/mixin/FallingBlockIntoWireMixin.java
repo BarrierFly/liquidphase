@@ -8,10 +8,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.liquidphase.phase.PhaseAbsorption;
 import org.liquidphase.phase.PhaseCapable;
-import org.liquidphase.phase.PhaseHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -82,18 +80,6 @@ public abstract class FallingBlockIntoWireMixin {
             ? new ItemStack(item) : ItemStack.EMPTY;
     }
 
-    /** 落位后按原格内容写相（材料相 / 红石功率 / 元件条目）。 */
-    private static void liquidphase$writeCellPhase(Level level, BlockPos pos, BlockState landing) {
-        PhaseAbsorption.Cell cell = PhaseAbsorption.cellOf(landing);
-        if (cell == null) {
-            return;
-        }
-        // 红石格：沿用落位前原线的功率（"吸收已存在的线"，不是重新放置）。
-        int power = cell.isRedstone() && landing.hasProperty(BlockStateProperties.POWER)
-            ? landing.getValue(BlockStateProperties.POWER) : -1;
-        PhaseAbsorption.absorbCell(level, pos, level.getBlockState(pos), cell, power);
-    }
-
     //? if 26.3 {
     /*@Redirect(
         method = "tick",
@@ -101,13 +87,7 @@ public abstract class FallingBlockIntoWireMixin {
             target = "Lnet/minecraft/world/level/Level;setBlockAndUpdate(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z"),
         require = 1)
     private boolean liquidphase$writeWithPhase(Level level, BlockPos pos, BlockState state) {
-        BlockState landing = level.getBlockState(pos);
-        boolean written = level.setBlockAndUpdate(pos, state);
-        if (written && state.getBlock() instanceof PhaseCapable
-            && org.liquidphase.sync.PhaseSyncState.canMutateWorld(level)) {
-            liquidphase$writeCellPhase(level, pos, landing);
-        }
-        return written;
+        return level.setBlockAndUpdate(pos, state);
     }
      *///?} else {
     @Redirect(
@@ -116,13 +96,7 @@ public abstract class FallingBlockIntoWireMixin {
             target = "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"),
         require = 1)
     private boolean liquidphase$writeWithPhase(Level level, BlockPos pos, BlockState state, int flags) {
-        BlockState landing = level.getBlockState(pos);
-        boolean written = level.setBlock(pos, state, flags);
-        if (written && state.getBlock() instanceof PhaseCapable
-            && org.liquidphase.sync.PhaseSyncState.canMutateWorld(level)) {
-            liquidphase$writeCellPhase(level, pos, landing);
-        }
-        return written;
+        return level.setBlock(pos, state, flags);
     }
     //?}
 }

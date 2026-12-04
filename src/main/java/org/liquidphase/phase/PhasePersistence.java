@@ -107,6 +107,9 @@ public final class PhasePersistence {
                  *///?}
                 int size = Math.min(positions.length, values.length);
                 for (int j = 0; j < size; j++) {
+                    if (PhaseExtra.kind(values[j]) == PhaseExtra.Kind.NONE) {
+                        continue;
+                    }
                     storage.putRaw(positions[j], chunkKey, values[j]);
                     loaded++;
                 }

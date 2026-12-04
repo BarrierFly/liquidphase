@@ -129,7 +129,7 @@ public final class PhaseAbsorption {
         if (!PhaseExtra.isEmpty(element)) {
             return new Cell(CellKind.ELEMENT, Phase.NONE, element);
         }
-        if (isLavaSource(state)) {
+        if (!(state.getBlock() instanceof PhaseCapable) && isLavaSource(state)) {
             return new Cell(CellKind.LAVA, Phase.LAVA, PhaseExtra.EMPTY);
         }
         return null;

@@ -11,7 +11,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import org.liquidphase.element.ElementBlocks;
 import org.liquidphase.phase.Phase;
@@ -25,7 +24,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -50,60 +48,6 @@ public abstract class BlockItemMixin {
 
     @Shadow
     public abstract Block getBlock();
-
-    /** 放置前捕获的落点格内容（null = 本次落点格不是相材料格）。 */
-    private static final ThreadLocal<PhaseAbsorption.Cell> LIQUIDPHASE$CELL = new ThreadLocal<>();
-
-    /** 放置前捕获的红石线功率（-1 = 本次落点格不是红石线）。 */
-    private static final ThreadLocal<Integer> LIQUIDPHASE$WIRE_POWER =
-        ThreadLocal.withInitial(() -> -1);
-
-    /**
-     * 落点格是"相材料所在格"（冰/霜冰/黑曜石 / 红石线 / 真实元件方块 / 熔岩源）时，
-     * 把这格的内容记下来；真正写入在 {@link #liquidphase$afterPlaceBlock} 的 RETURN 注入里
-     * （那时宿主方块已经换好）。
-     * <p>
-     * 落点格能取到这些格子，前提是 {@link PhaseCellReplaceMixin} 把相材料格对相容宿主物品
-     * 放行成"可替换"；熔岩源/水源本来就是原版可替换格。
-     */
-    @ModifyVariable(method = "placeBlock", at = @At("HEAD"), argsOnly = true)
-    private BlockState liquidphase$captureCell(BlockState state, BlockPlaceContext context) {
-        LIQUIDPHASE$CELL.remove();
-        LIQUIDPHASE$WIRE_POWER.set(-1);
-        if (state == null || context == null || !PhaseHelper.hasPhaseProperty(state)) {
-            return state;
-        }
-        BlockPos pos = context.getClickedPos();
-        BlockState target = context.getLevel().getBlockState(pos);
-        PhaseAbsorption.Cell cell = PhaseAbsorption.cellOf(target);
-        if (cell != null) {
-            LIQUIDPHASE$CELL.set(cell);
-            if (cell.isRedstone() && target.hasProperty(BlockStateProperties.POWER)) {
-                // 吸收已存在的线：功率沿用原线（与"新放置"的 0 区分）。
-                LIQUIDPHASE$WIRE_POWER.set(target.getValue(BlockStateProperties.POWER));
-            }
-        }
-        return state;
-    }
-
-    @Inject(method = "placeBlock", at = @At("RETURN"))
-    private void liquidphase$afterPlaceBlock(BlockPlaceContext context, BlockState state,
-                                             CallbackInfoReturnable<Boolean> cir) {
-        PhaseAbsorption.Cell cell = LIQUIDPHASE$CELL.get();
-        int power = LIQUIDPHASE$WIRE_POWER.get();
-        LIQUIDPHASE$CELL.remove();
-        LIQUIDPHASE$WIRE_POWER.set(-1);
-        if (!cir.getReturnValue() || cell == null) {
-            return;
-        }
-        Level level = context.getLevel();
-        BlockPos pos = context.getClickedPos();
-        BlockState placed = level.getBlockState(pos);
-        if (!(placed.getBlock() instanceof PhaseCapable) || !PhaseHelper.hasPhaseProperty(placed)) {
-            return;
-        }
-        PhaseAbsorption.absorbCell(level, pos, placed, cell, cell.isRedstone() ? power : -1);
-    }
 
     @Inject(method = "place", at = @At("HEAD"), cancellable = true)
     private void liquidphase$place(BlockPlaceContext context, CallbackInfoReturnable<InteractionResult> cir) {
@@ -218,9 +162,7 @@ public abstract class BlockItemMixin {
             return true;
         }
 
-        // (b) 相容宿主 → 放进相材料本体所在格（吸收该格的相）：走 {@link PhaseCellReplaceMixin}
-        // 的"相材料格可替换"放行 + placeBlock 捕获（见上面捕获说明），这里不再拦截——
-        // 拦截会绕过原版放置流水线（音效/统计/ getStateForPlacement）。
+        // (b) 宿主落进相材料格由 Level.setBlock HEAD 双向改写层接管；这里放行原版放置流水线。
         return false;
     }
 

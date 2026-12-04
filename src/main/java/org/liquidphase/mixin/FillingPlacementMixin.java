@@ -4,6 +4,7 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import org.liquidphase.phase.Phase;
 import org.liquidphase.phase.PhaseAbsorption;
 import org.liquidphase.phase.PhaseCapable;
 import org.liquidphase.phase.PhaseHelper;
@@ -82,25 +83,40 @@ public abstract class FillingPlacementMixin {
      */
     private static Boolean liquidphase$rewrite(Level level, BlockPos pos, BlockState newState,
                                                Function<BlockState, Boolean> writeState) {
-        PhaseAbsorption.Cell cell = PhaseAbsorption.cellOf(newState);
-        if (cell == null || cell.isLava()) {
-            // 熔岩源不是"填充相材料"：原版 setBlock(熔岩) 是"破坏并铺流体"的语义，不改写。
-            return null;
-        }
         BlockState current = level.getBlockState(pos);
-        if (!(current.getBlock() instanceof PhaseCapable)) {
+        // B11：先做不查表的廉价预筛。
+        if (!(current.getBlock() instanceof PhaseCapable)
+            && !(newState.getBlock() instanceof PhaseCapable)) {
             return null;
         }
-        if (!PhaseAbsorption.canAbsorbCell(level, pos, current, cell)) {
+        PhaseAbsorption.Cell cell = PhaseAbsorption.cellOf(newState);
+        if (cell != null && !cell.isLava()) {
+            if (!(current.getBlock() instanceof PhaseCapable)
+                || !PhaseAbsorption.canAbsorbCell(level, pos, current, cell)) {
+                return null;
+            }
+            if (cell.isMaterial()) {
+                return writeState.apply(PhaseHelper.withPhase(current, cell.filling()));
+            }
+            // B7：真实元件/线凭空出现在宿主格，方块状态不变。
+            return org.liquidphase.phase.AbsorptionWrite.synthesize(level, pos, current, cell);
+        }
+        if (!(newState.getBlock() instanceof PhaseCapable)
+            || PhaseHelper.getPhase(newState) != Phase.NONE) {
             return null;
         }
-        if (cell.isMaterial()) {
-            // 改写为"宿主 + 填充相"：一次 setBlock 到位（目标不是材料格，不会递归）。
-            return writeState.apply(PhaseHelper.withPhase(current, cell.filling()));
+        PhaseAbsorption.Cell source = PhaseAbsorption.cellOf(current);
+        if (source == null || !PhaseAbsorption.canAbsorbCell(level, pos, newState, source)) {
+            return null;
         }
-        // 红石线按"新放置"口径（初始 0，落地立即按邻居重算；来料状态自带的 POWER
-        // 不作为初始状态，见 AGENTS §3.3）；元件方块继承它自己的状态（原样继承）。
-        // 两条都只写旁路表；通知由 PhaseExtras.set 的统一出口按原版一次 setBlock 发出。
-        return PhaseAbsorption.absorbCell(level, pos, current, cell, -1);
+        if (source.isMaterial() || source.isLava()) {
+            return writeState.apply(PhaseHelper.withPhase(newState, source.filling()));
+        }
+        int entry = source.isRedstone()
+            ? org.liquidphase.phase.PhaseExtra.redstone(
+                org.liquidphase.phase.AbsorptionWrite.observedWire(current))
+            : org.liquidphase.phase.AbsorptionWrite.observedElement(level, pos, current, source.element());
+        // B8：正常 diff 通知只补一次异常 POWERED 校正。
+        return org.liquidphase.phase.AbsorptionWrite.writeHost(level, pos, newState, entry, writeState);
     }
 }
