@@ -85,7 +85,9 @@ public final class FillingExtra {
     // ------------------------------------------------------------------
 
     public static Kind kind(int extra) {
-        return Kind.values()[extra & KIND_MASK];
+        int ordinal = extra & KIND_MASK;
+        Kind[] values = Kind.values();
+        return ordinal < values.length ? values[ordinal] : Kind.NONE;
     }
 
     public static boolean isEmpty(int extra) {
@@ -105,7 +107,9 @@ public final class FillingExtra {
     }
 
     public static Direction facing(int extra) {
-        return Direction.values()[(extra >> FACING_SHIFT) & FACING_MASK];
+        int ordinal = (extra >> FACING_SHIFT) & FACING_MASK;
+        Direction[] values = Direction.values();
+        return ordinal < values.length ? values[ordinal] : Direction.NORTH;
     }
 
     public static int delay(int extra) {

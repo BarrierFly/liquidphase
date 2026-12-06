@@ -13,7 +13,8 @@ import net.minecraft.server.level.ServerPlayer;
  * So the client side must confirm the server first:
  * <ul>
  *   <li>On <b>JOIN</b> the server sends {@link FillingHandshakePayload}
- *       (raw {@code FriendlyByteBuf} channel on 1.19.4/1.20.1);</li>
+ *       (raw {@code FriendlyByteBuf} channel on 1.19.4/1.20.1). The mask has bits for
+ *       {@code fillingEnabled}, {@code liquidInteraction} and {@code fillingFluidState};</li>
  *   <li>the client flips {@link FillingSyncState} on receipt and resets on disconnect;</li>
  *   <li>a vanilla server never sends it, so the client stays off and feature 3 falls back
  *       to vanilla behaviour.</li>

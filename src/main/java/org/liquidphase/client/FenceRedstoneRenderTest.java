@@ -284,7 +284,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                     2 + i, FillingExtra.describe(extra), hostQuads[0], shellQuads[0], layer));
 
             if (!redstone) {
-                continue;   // 无相对照组只打印，不做外壳断言
+                continue;   // 无填充对照组只打印，不做外壳断言
             }
             if (hostQuads[0] == 0) {
                 out.add("z=%d FAIL host model disappeared under redstone filling".formatted(20 + i));

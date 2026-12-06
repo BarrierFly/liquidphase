@@ -272,6 +272,11 @@ public final class FillingHelper {
 
     /** 指令 / 调试入口：清掉该格的材料填充、红石/元件条目与含水标志。 */
     public static boolean clearFilling(Level level, BlockPos pos, BlockState state) {
+        if (!state.hasProperty(FILLING)) {
+            // 非宿主（例如海草/珊瑚）也有 WATERLOGGED；不要清掉它们的水。
+            FillingExtras.set(level, pos, FillingExtra.EMPTY, FillingExtras.Notify.WORLD);
+            return true;
+        }
         BlockState target = withoutFillingAndWater(state);
         FillingExtras.set(level, pos, FillingExtra.EMPTY,
             target != state ? FillingExtras.Notify.INSIDE_BLOCK_WRITE : FillingExtras.Notify.WORLD);
@@ -283,7 +288,8 @@ public final class FillingHelper {
 
     /** 写入一个 FluidState；材料填充、红石与元件分别委托现有写入口。 */
     public static boolean fillWithFilling(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid) {
-        if (!org.liquidphase.fluid.FillingFluids.isPlaceableFilling(fluid)) {
+        if (!org.liquidphase.fluid.FillingFluids.isPlaceableFilling(fluid)
+            || !canAcceptFilling(state, level, pos, fluid)) {
             return false;
         }
         int extra = org.liquidphase.fluid.FillingFluids.extraOf(fluid);
@@ -297,6 +303,11 @@ public final class FillingHelper {
                     FillingExtra.power(extra));
             }
             return false;
+        }
+        if (fluid.getType() == org.liquidphase.fluid.FillingFluids.frostedIce()) {
+            // 霜冰的 AGE 是同一个流体状态里的参数，不能从 fluid 类型反推。
+            return fillWithFilling(level, pos, state,
+                Filling.frosted(fluid.getValue(org.liquidphase.fluid.FrostedIceFillingFluid.AGE)));
         }
         Filling filling = org.liquidphase.fluid.FillingFluids.fillingOf(fluid.getType());
         return filling != Filling.NONE && fillWithFilling(level, pos, state, filling);

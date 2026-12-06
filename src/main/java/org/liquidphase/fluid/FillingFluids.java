@@ -298,7 +298,7 @@ public final class FillingFluids {
     // 实体化 / 物品形态
     // ------------------------------------------------------------------
 
-    /** 实体化：该填充单独成方块时的状态；无相返回 {@code null}。 */
+    /** 实体化：该填充单独成方块时的状态；无填充返回 {@code null}。 */
     public static BlockState materialized(BlockState host, int extra) {
         if (!FillingExtra.isEmpty(extra)) {
             return materializedExtra(extra);
@@ -360,20 +360,11 @@ public final class FillingFluids {
             return Items.AIR;
         }
         Fluid fluid = state.getType();
-        if (fluid == REDSTONE) {
-            return Items.REDSTONE;
-        }
-        if (fluid == REPEATER) {
-            return Items.REPEATER;
-        }
-        if (fluid == COMPARATOR) {
-            return Items.COMPARATOR;
-        }
-        if (fluid == OBSERVER) {
-            return Items.OBSERVER;
+        if (fluid instanceof FillingFluid fillingFluid) {
+            // 物品形态由填充流体自己回答（新增一种填充只需覆写 itemForm）。
+            return fillingFluid.itemForm();
         }
         return switch (fillingOf(fluid)) {
-            case OBSIDIAN -> Items.OBSIDIAN;
             case LAVA -> LiquidPhaseConfig.get().liquidInteraction ? Items.LAVA_BUCKET : Items.AIR;
             default -> Items.AIR;
         };

@@ -219,6 +219,18 @@ public final class FillingNotifications {
         }
     }
 
+    /**
+     * 指令/调试路径的精确红石功率写入：按原版功率变化发邻居与形状通知，但**不**回算本格，
+     * 这样 {@code /liquidphase set ... redstone[power=N]} 的参数不会被立刻覆盖。
+     * <p>
+     * 扇出会绕回本格（每邻格的 {@code updateNeighborsAt} 都包含 pos），本格的
+     * {@code neighborChanged} 由 {@link RedstoneBlocks} 的精确写入抑制跳过回算；
+     * 抑制只覆盖这次同步调用，之后的真实邻居变化仍照常重算。
+     */
+    public static void redstoneExactChanged(ServerLevel level, BlockPos pos) {
+        redstonePowerChanged(level, pos);
+    }
+
     /** 红石填充移除：原版红石线 {@code affectNeighborsAfterRemoval}。 */
     private static void redstoneRemoved(ServerLevel level, BlockPos pos, boolean insideBlockWrite) {
         if (!insideBlockWrite) {

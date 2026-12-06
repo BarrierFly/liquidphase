@@ -4427,8 +4427,6 @@ public final class FillingSelfTest {
             .getStateDefinition().getPossibleStates().size();
         states += org.liquidphase.fluid.FillingFluids.fluidOf(Filling.FROSTED_0)
             .getStateDefinition().getPossibleStates().size();
-        states += org.liquidphase.fluid.FillingFluids.fluidOf(Filling.NONE) == Fluids.EMPTY
-            ? 0 : 0;
         states += stateCount(org.liquidphase.fluid.FillingFluids.redstone());
         states += stateCount(org.liquidphase.fluid.FillingFluids.repeater());
         states += stateCount(org.liquidphase.fluid.FillingFluids.comparator());
@@ -4521,6 +4519,7 @@ public final class FillingSelfTest {
         assertTrue("coordinate entry materializes the filling",
             obsidian.createLegacyBlock().is(Blocks.OBSIDIAN));
 
+        FillingHelper.clearFilling(level, pos, level.getBlockState(pos));
         FillingExtras.set(level, pos, FillingExtra.redstone(9), FillingExtras.Notify.NONE);
         FluidState redstone = level.getFluidState(pos);
         assertTrue("coordinate entry exposes side-table redstone",
@@ -4574,9 +4573,11 @@ public final class FillingSelfTest {
 
         FillingHelper.clearFilling(level, pos, level.getBlockState(pos));
         FluidState redstone = FillingFluids.stateOf(null, FillingExtra.redstone(9));
-        assertTrue("container writes exact redstone power",
-            capable.placeLiquid(level, pos, level.getBlockState(pos), redstone)
-                && FillingExtra.power(FillingExtras.get(level, pos)) == 9);
+        boolean redstonePlaced = capable.placeLiquid(level, pos, level.getBlockState(pos), redstone);
+        int redstonePower = FillingExtra.power(FillingExtras.get(level, pos));
+        assertTrue("container writes exact redstone power (placed=" + redstonePlaced
+                + ", power=" + redstonePower + ", extra=" + FillingExtra.describe(FillingExtras.get(level, pos)) + ")",
+            redstonePlaced && redstonePower == 9);
 
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         level.setBlock(pos, slab, Block.UPDATE_ALL);
@@ -4588,6 +4589,14 @@ public final class FillingSelfTest {
                 && FillingExtra.kind(FillingExtras.get(level, pos)) == FillingExtra.Kind.REPEATER
                 && FillingExtra.facing(FillingExtras.get(level, pos)) == Direction.EAST
                 && FillingExtra.delay(FillingExtras.get(level, pos)) == 1);
+        FillingHelper.clearFilling(level, pos, level.getBlockState(pos));
+
+        level.setBlock(pos, stairs, Block.UPDATE_ALL);
+        FluidState frosted = FillingFluids.stateOf(
+            stairs.setValue(FillingHelper.FILLING, Filling.FROSTED_2));
+        assertTrue("container preserves frosted filling age",
+            capable.placeLiquid(level, pos, level.getBlockState(pos), frosted)
+                && FillingHelper.getFilling(level.getBlockState(pos)) == Filling.FROSTED_2);
         FillingHelper.clearFilling(level, pos, level.getBlockState(pos));
     }
 
@@ -4640,6 +4649,14 @@ public final class FillingSelfTest {
         level.removeBlock(unsupported, false);
         assertTrue("unsupported element is not left floating",
             level.getBlockState(unsupported).isAir());
+
+        BlockPos direct = origin.north();
+        level.setBlock(direct.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(direct, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        org.liquidphase.filling.FillingRetention.retainOrDrop(
+            level, direct, stairs, FillingExtra.redstone(4));
+        assertTrue("retention path materializes a redstone wire without auto block replacement",
+            level.getBlockState(direct).is(Blocks.REDSTONE_WIRE));
     }
 
     private static void checkFillingFluidDisabled(ServerLevel level, BlockPos pos) {
@@ -4659,8 +4676,13 @@ public final class FillingSelfTest {
 
     private static void checkFillingFluidGate() {
         boolean enabled = LiquidPhaseConfig.get().fillingEnabled && LiquidPhaseConfig.get().fillingFluidState;
-        assertTrue("effective filling-fluid gate follows both switches",
-            FillingFluids.isExposed() == (enabled && FillingFluids.isRegistered()));
+        if (enabled) {
+            assertTrue("enabled filling-fluid gate registers and exposes fluids",
+                FillingFluids.isRegistered() && FillingFluids.isExposed());
+        } else {
+            assertTrue("disabled filling-fluid gate registers nothing",
+                !FillingFluids.isRegistered() && !FillingFluids.isExposed());
+        }
     }
 
     private static void checkExtensionContract() {

@@ -43,6 +43,11 @@ FLUID_TAGS = [
     'data/liquidphase/tags/fluid/element_fillings.json',
     'data/liquidphase/tags/fluid/washable.json',
     'data/liquidphase/tags/fluid/pickable.json',
+    'data/liquidphase/tags/fluids/fillings.json',
+    'data/liquidphase/tags/fluids/material_fillings.json',
+    'data/liquidphase/tags/fluids/element_fillings.json',
+    'data/liquidphase/tags/fluids/washable.json',
+    'data/liquidphase/tags/fluids/pickable.json',
 ]
 # 26.3 按贴图透明度自动推导图层，没有 render-layer mixin。
 LAYER_MARKER_VERSIONS = {'1.19.4', '1.20.1', '1.21.1', '1.21.10', '1.21.11'}

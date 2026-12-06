@@ -30,6 +30,8 @@ public final class FillingCommand {
         new DynamicCommandExceptionType(value -> Component.literal("无效的填充流体状态: " + value));
     private static final DynamicCommandExceptionType ERROR_NOT_HOST =
         new DynamicCommandExceptionType(value -> Component.literal("该格不是相容宿主: " + value));
+    private static final DynamicCommandExceptionType ERROR_REJECTED =
+        new DynamicCommandExceptionType(value -> Component.literal("宿主拒绝该填充: " + value));
 
     private static final List<String> FLUID_IDS = List.of(
         "minecraft:water", "minecraft:lava",
@@ -94,15 +96,19 @@ public final class FillingCommand {
             throw ERROR_PARSE.create(e.getMessage());
         }
         if (!FillingHelper.writeFluidState(level, pos, level.getBlockState(pos), fluid)) {
-            throw ERROR_PARSE.create(text);
+            throw ERROR_REJECTED.create(text);
         }
         success(source, "set " + pos.toShortString() + " -> " + FillingFluids.describe(FillingFluids.stateAt(level, pos)));
         return 1;
     }
 
-    private static int clear(CommandSourceStack source, BlockPos pos) {
+    private static int clear(CommandSourceStack source, BlockPos pos) throws CommandSyntaxException {
         ServerLevel level = source.getLevel();
-        FillingHelper.clearFilling(level, pos, level.getBlockState(pos));
+        BlockState host = level.getBlockState(pos);
+        if (!(host.getBlock() instanceof FillingCapable) && !FillingHelper.hasFillingProperty(host)) {
+            throw ERROR_NOT_HOST.create(pos.toShortString());
+        }
+        FillingHelper.clearFilling(level, pos, host);
         success(source, "cleared " + pos.toShortString());
         return 1;
     }

@@ -12,7 +12,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * {@code bits} is the capability mask (see {@link FillingHandshake}):
  * <ul>
  *   <li>bit 0: server {@code fillingEnabled};</li>
- *   <li>bit 1: server {@code liquidInteraction}.</li>
+ *   <li>bit 1: server {@code liquidInteraction};</li>
+ *   <li>bit 2: server {@code fillingFluidState} (diagnostic mismatch check).</li>
  * </ul>
  * The client only enables client-side filling features after receiving this, so a vanilla
  * server (which never sends it) keeps the client on vanilla behaviour.

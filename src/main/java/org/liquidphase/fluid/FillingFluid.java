@@ -22,7 +22,7 @@ import org.liquidphase.filling.Filling;
  * 这是存储的对外出口视图，不承担写入。身份、参数和默认行为由子类声明；需要刻的填充
  * （冰融化、中继器粒子）由子类覆写对应方法或薄委托到现有行为类。
  * <p>
- * {@code isEmpty()} 按决策点 D13 的口径 A 保持原版默认（{@code false}）：相算作“有填充”。
+ * {@code isEmpty()} 按决策点 D13 的口径 A 保持原版默认（{@code false}）：填充算作“有填充”。
  * “是否有填充”请用 {@link FillingFluids#hasFilling}，“是否充水”请用
  * {@link FillingFluids#isWater}，不要用 {@code isEmpty} 代替。
  */

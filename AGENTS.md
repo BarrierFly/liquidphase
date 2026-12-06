@@ -30,8 +30,8 @@
 | 填充行为总控（充入/实体化/凝固/冻结/融化/霜裂/火蔓延/冲水冲落） | `filling/FillingHelper.java`（属性常量 `FILLING`；`washOut`/`canBeWashedOut` 为 0.2.5 充水冲落） |
 | 吸收门控唯一判定源（可替换填充相规则，0.1.17） | `FillingHelper.canAcceptFilling` + `Filling.isReplaceableFilling()`；接受层/改写层/交互层一律委托它（防漂移，见 §3.7） |
 | 填充材料格唯一判定源（0.2.6，四条组装路径共用） | `filling/FillingAbsorption.java` 的 `cellOf`（返回 `Cell(kind, filling, element)`）+ `canAbsorbCell`（哪种格子用哪条门控）——判定与门控唯一源；写入 = `AbsorptionWrite.writeHost`（吸收）/ `synthesize`（合成）/ `FillingHelper.fillWithFilling`、`RedstoneBlocks.setRedstoneFilling`（物品直写）。交互层 `BlockItemMixin`、改写层 `FillingPlacementMixin`、下落方块 `FallingBlockIntoWireMixin`、接受层 `FillingCellReplaceMixin` 一律委托 `cellOf` + `canAbsorbCell`，**不得再手写 wire/material/element 三分支**（见 §3.3.2） |
-| 充水冲落的种类判定（实时，0.2.5） | `FillingFluids.isWashable`（流体登记可用时由相流体回答，关闭时回退 `FillingExtra.isWashable`）；水侧入口在 `WaterloggedFillingCapable.placeLiquid` |
-| 相容宿主标记接口 + 桶/流体默认方法 | `filling/FillingCapable.java`（只实现熔岩分支）+ `filling/WaterloggedFillingCapable.java`（含水宿主走原版含水默认实现）；传送门三件套由 `mixin/PortalFillingCapableMixin.java` 接入基接口 |
+| 充水冲落的种类判定（实时，0.2.5） | `FillingFluids.isWashable`（流体登记可用时由填充流体回答，关闭时回退 `FillingExtra.isWashable`）；水侧入口在 `WaterloggedFillingCapable.placeLiquid` |
+| 相容宿主标记接口 + 桶/流体默认方法 | `filling/FillingCapable.java`（只实现熔岩分支）+ `filling/WaterloggedFillingCapable.java`（含水宿主走原版含水默认实现）；传送门三件套由 `mixin/PortalFillingCapableMixin.java` 接入 `WaterloggedFillingCapable`（运行时先补 `WATERLOGGED`） |
 | 瞄准与直接挖填充（含整格宿主/形状表宿主的命中判定） | `filling/FillingTargeting.java` |
 | 状态级核心 mixin（流体态/光照/随机刻/破坏保留/邻居） | `mixin/BlockStateBaseMixin.java` |
 | 宿主破坏时填充的原位保留/掉落判定（按实体化后 `canSurvive`） | `filling/FillingRetention.java`（材料填充→真实方块，红石填充→红石线，元件填充→真实元件方块；不能存活才掉 `FillingDrops`） |
@@ -80,7 +80,7 @@
 - **指令**：`/liquidphase get|set|clear`，参数是 `FillingFluids.describe` 的字符串写法；
   `get`/`set` 只对相容宿主；`clear` 同时清材料填充、旁路条目与含水标志。
 - **未补的 3.5.1 读取点**：1.21.11 `TryFindLand` 的 lambda 内 `isEmpty` 没有单独 mixin，
-  含相格仍会被拒绝作为寻陆目标；26.3 已改方块状态入口，不受影响。
+  含填充格仍会被拒绝作为寻陆目标；26.3 已改方块状态入口，不受影响。
 
 ## 3. 生成脚本（改动后必须重跑）
 
@@ -656,6 +656,12 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 排计划刻会让开关/拆线延迟两刻才反应。防递归靠“只有功率真的变了才 `FillingExtras.set`”，
 与原版 `DefaultRedstoneWireEvaluator` 同一手法。
 
+`/liquidphase set ... redstone[power=N]` 与容器 `placeLiquid` 走
+`RedstoneBlocks.setRedstoneFillingExact`：写表后按"功率变化"发形状与邻居通知，但这次同步扇出
+期间抑制本格 `updatePower`。原因是原版功率变化扇出会逐个邻格 `updateNeighborsAt`，每个都包含
+pos 自己，回环到本格时会按周围电源重算、把用户明确给定的 N 覆盖掉。抑制只覆盖这一次同步调用，
+之后的真实邻居变化仍照常重算，普通放置/吸收路径不受影响。
+
 元件按原版计划刻节奏：中继器 `delay+1` 红石刻、比较器 2 tick、侦测器观察面变化后
 2 tick 翻转 `powered`、再 2 tick 复位；中继器侧向邻居变化只重算 `locked`。
 因为元件不占状态，`updateShape` 必须挂在状态级分发点（`ElementShapeUpdateMixin`），
@@ -869,7 +875,7 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 
 `-Dliquidphase.selftest=true`（或环境变量 `LIQUIDPHASE_SELFTEST=true`）启动服务端会在
 `ServerLifecycleEvents.SERVER_STARTED` 跑 `selftest/FillingSelfTest`，断言数为
-**实测 0.3.0：1.19.4/1.20.1/1.21.1 = 669、1.21.10 = 668、1.21.11 = 667、26.3 = 666，全部 0 failed**。
+**实测 0.3.0：1.19.4/1.20.1/1.21.1 = 671、1.21.10 = 670、1.21.11 = 669、26.3 = 668，全部 0 failed**。
 0.3.0 新增**填充流体出口**回归：登记/354 状态数、旁路表 348 值双射、坐标入口与
 `FillingFluids.stateAt` 同实例、方块状态入口维持空、`isEmpty`/`hasFilling`/`isWater` 合同、
 容器接口接受/写入、`removeBlock` 自动实体化、`fillingFluidState` 门控、自检示例流体扩展契约、

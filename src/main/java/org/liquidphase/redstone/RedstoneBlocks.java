@@ -44,6 +44,19 @@ import org.liquidphase.filling.FillingHelper;
  */
 public final class RedstoneBlocks {
 
+    /**
+     * 精确功率写入（指令 / 容器流体入口）期间，抑制本格的功率回算。
+     * <p>
+     * 写表后的邻居扇出会绕回本格（{@code updateNeighborsAt(pos.relative(d))} 的六个方向里
+     * 总有一个重新通知 pos），本格的 {@code neighborChanged} 于是按周围电源重算，把调用方
+     * 明确给定的功率覆盖成 0。用户在指令里给的功率不是物理推导值，原版也没有"给定功率"
+     * 的对应路径，所以这次同步扇出必须跳过本格回算。
+     * <p>
+     * 抑制只覆盖 {@link #setRedstoneFillingExact} 内部的这一次同步调用；之后任何真实的
+     * 邻居变化仍走 {@link #neighborChanged} → {@link #updatePower}，普通物理路径不变。
+     */
+    private static final ThreadLocal<BlockPos> EXACT_WRITE = new ThreadLocal<>();
+
     private RedstoneBlocks() {
     }
 
@@ -141,6 +154,10 @@ public final class RedstoneBlocks {
 
     /** 立即结算：返回功率是否变化过。 */
     public static boolean updatePower(ServerLevel level, BlockPos pos, BlockState state) {
+        if (pos.equals(EXACT_WRITE.get())) {
+            // 正在执行 /liquidphase set 或容器流体写入的精确功率，不让回环扇出覆盖参数。
+            return false;
+        }
         int extra = FillingExtras.get(level, pos);
         if (!FillingExtra.isRedstone(extra)) {
             return false;
@@ -230,6 +247,19 @@ public final class RedstoneBlocks {
             level.setBlock(pos, stripped, Block.UPDATE_ALL);
         }
         FillingExtras.set(level, pos, FillingExtra.redstone(power), FillingExtras.Notify.NONE);
+        if (level instanceof ServerLevel serverLevel) {
+            BlockPos previous = EXACT_WRITE.get();
+            EXACT_WRITE.set(pos.immutable());
+            try {
+                org.liquidphase.filling.FillingNotifications.redstoneExactChanged(serverLevel, pos);
+            } finally {
+                if (previous == null) {
+                    EXACT_WRITE.remove();
+                } else {
+                    EXACT_WRITE.set(previous);
+                }
+            }
+        }
         return true;
     }
 
