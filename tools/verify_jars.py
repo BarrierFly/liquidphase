@@ -17,19 +17,41 @@ TARGET_VERSION = os.environ.get('LIQUIDPHASE_VERIFY_VERSION', '').strip()
 # jar 里的类已 remap 成 intermediary，不能按 Mojang 名查字符串，
 # 只能查我们自己写的、不会被 remap 的 handler/方法名。
 REQUIRED_MARKERS = {
-    'org/liquidphase/mixin/PhaseRenderShapeMixin.class': b'liquidphase$phasedRenderShape',
-    'org/liquidphase/phase/PhaseRenderSupport.class': b'hasPhase',
-    'org/liquidphase/sync/PhaseSyncState.class': b'serverSupportsPhases',
-    'org/liquidphase/sync/PhaseHandshake.class': b'currentBits',
+    'org/liquidphase/mixin/FillingRenderShapeMixin.class': b'liquidphase$filledRenderShape',
+    'org/liquidphase/filling/FillingRenderSupport.class': b'hasFilling',
+    'org/liquidphase/sync/FillingSyncState.class': b'serverSupportsFillings',
+    'org/liquidphase/sync/FillingHandshake.class': b'currentBits',
+    'org/liquidphase/fluid/FillingFluids.class': b'hasFilling',
+    'org/liquidphase/mixin/LevelFluidStateMixin.class': b'liquidphase$fillingFluidState',
+    'org/liquidphase/command/FillingCommand.class': b'liquidphase',
 }
+
+FLUID_CLASSES = [
+    'org/liquidphase/fluid/FillingFluid.class',
+    'org/liquidphase/fluid/ObsidianFillingFluid.class',
+    'org/liquidphase/fluid/IceFillingFluid.class',
+    'org/liquidphase/fluid/FrostedIceFillingFluid.class',
+    'org/liquidphase/fluid/RedstoneFillingFluid.class',
+    'org/liquidphase/fluid/RepeaterFillingFluid.class',
+    'org/liquidphase/fluid/ComparatorFillingFluid.class',
+    'org/liquidphase/fluid/ObserverFillingFluid.class',
+]
+
+FLUID_TAGS = [
+    'data/liquidphase/tags/fluid/fillings.json',
+    'data/liquidphase/tags/fluid/material_fillings.json',
+    'data/liquidphase/tags/fluid/element_fillings.json',
+    'data/liquidphase/tags/fluid/washable.json',
+    'data/liquidphase/tags/fluid/pickable.json',
+]
 # 26.3 按贴图透明度自动推导图层，没有 render-layer mixin。
 LAYER_MARKER_VERSIONS = {'1.19.4', '1.20.1', '1.21.1', '1.21.10', '1.21.11'}
 
-# 内缩相覆盖层 / 外扩红石外壳的模型都不能带 cullface（见 AGENTS §3.2）。
+# 内缩填充覆盖层 / 外扩红石外壳的模型都不能带 cullface（见 AGENTS §3.2）。
 NO_CULLFACE_MODELS = [
-    'phase_obsidian', 'phase_ice',
-    'phase_frosted_0', 'phase_frosted_1', 'phase_frosted_2', 'phase_frosted_3',
-] + ['redstone_phase_%d' % i for i in range(16)]
+    'filling_obsidian', 'filling_ice',
+    'filling_frosted_0', 'filling_frosted_1', 'filling_frosted_2', 'filling_frosted_3',
+] + ['redstone_filling_%d' % i for i in range(16)]
 
 # 外壳 16 个功率档位必须是 16 份不同贴图（0 档熄灭、15 档满功率）。
 SHELL_POWERS = range(16)
@@ -71,7 +93,7 @@ def bad_conditions(data):
 def always_true_conditions(data):
     """原版 `KeyValueCondition` 对"覆盖属性全部取值"的条件会打 always-true 警告。
 
-    我们生成的 `filling` 条件里，一个 `|` 分隔值若包含全部 24 个相取值就算恒真。
+    我们生成的 `filling` 条件里，一个 `|` 分隔值若包含全部 24 个填充取值就算恒真。
     每个方块状态一条警告，1.21.10+ 会把加载日志刷爆。
     """
     all_values = {'none', 'lava', 'obsidian', 'ice',
@@ -116,9 +138,9 @@ for ver, jar in jars():
             bad += bad_conditions(data)
             always_true += always_true_conditions(data)
 
-        # 0.2.3 起：线格放行推广为"相材料格放行"（PhaseCellReplaceMixin），placeBlock 捕获
-        # 推广为"相材料格"（liquidphase$captureCell）。0.2.6 起捕获改名为 captureCell，
-        # 并统一由 PhaseAbsorption.cellOf 判定；0.2.8 方案 A 又把吸收写入迁到
+        # 0.2.3 起：线格放行推广为"填充材料格放行"（FillingCellReplaceMixin），placeBlock 捕获
+        # 推广为"填充材料格"（liquidphase$captureCell）。0.2.6 起捕获改名为 captureCell，
+        # 并统一由 FillingAbsorption.cellOf 判定；0.2.8 方案 A 又把吸收写入迁到
         # Level.setBlock 改写层（FillingPlacementMixin.liquidphase$rewrite + AbsorptionWrite），
         # captureCell 已删除。各分支保留历史探针名，脚本可同时复核 dist 里的历史包。
         vmod = json.loads(z.read('fabric.mod.json'))
@@ -128,48 +150,48 @@ for ver, jar in jars():
             # 0.2.8 方案 A：吸收改写层在 Level.setBlock HEAD（FillingPlacementMixin），
             # BlockItemMixin 的 captureCell/afterPlaceBlock 已删除。探针改查改写主体
             # 与 AbsorptionWrite 助手（预写/回滚/合成）。
-            replace_mixin = z.read('org/liquidphase/mixin/PhaseCellReplaceMixin.class')
+            replace_mixin = z.read('org/liquidphase/mixin/FillingCellReplaceMixin.class')
             filling_placement = z.read('org/liquidphase/mixin/FillingPlacementMixin.class')
             block_item = z.read('org/liquidphase/mixin/BlockItemMixin.class')
             piston_base = z.read('org/liquidphase/mixin/PistonBaseBlockMixin.class')
-            has_replace_mixin = b'liquidphase$phaseCellIsReplaceableForHost' in replace_mixin
-            has_phase_write = (b'liquidphase$rewrite' in filling_placement
-                               and 'org/liquidphase/phase/AbsorptionWrite.class' in names)
+            has_replace_mixin = b'liquidphase$fillingCellIsReplaceableForHost' in replace_mixin
+            has_filling_write = (b'liquidphase$rewrite' in filling_placement
+                               and 'org/liquidphase/filling/AbsorptionWrite.class' in names)
             # 0.2.6：单一判定源 + 无玩家/落点格子装配必须在包里。
-            has_unified_cell = (b'PhaseAbsorption' in block_item
+            has_unified_cell = (b'FillingAbsorption' in block_item
                                 and b'liquidphase$assembleElement' in block_item)
             has_piston_hooks = (b'liquidphase$markDestroyListSetBlock' in piston_base
                                 or b'liquidphase$destroyListAffect' in piston_base)
-            has_piston_strip = b'liquidphase$stripCarriedPhase' in piston_base
+            has_piston_strip = b'liquidphase$stripCarriedFilling' in piston_base
         elif vnum >= (0, 2, 6):
-            replace_mixin = z.read('org/liquidphase/mixin/PhaseCellReplaceMixin.class')
+            replace_mixin = z.read('org/liquidphase/mixin/FillingCellReplaceMixin.class')
             block_item = z.read('org/liquidphase/mixin/BlockItemMixin.class')
             piston_base = z.read('org/liquidphase/mixin/PistonBaseBlockMixin.class')
-            has_replace_mixin = b'liquidphase$phaseCellIsReplaceableForHost' in replace_mixin
-            has_phase_write = (b'liquidphase$captureCell' in block_item
-                               or b'liquidphase$captureCellPhase' in block_item)
+            has_replace_mixin = b'liquidphase$fillingCellIsReplaceableForHost' in replace_mixin
+            has_filling_write = (b'liquidphase$captureCell' in block_item
+                               or b'liquidphase$captureCellFilling' in block_item)
             # 0.2.6：单一判定源 + 无玩家/落点格子装配必须在包里。
-            has_unified_cell = (b'PhaseAbsorption' in block_item
+            has_unified_cell = (b'FillingAbsorption' in block_item
                                 and b'liquidphase$assembleElement' in block_item)
             has_piston_hooks = (b'liquidphase$markDestroyListSetBlock' in piston_base
                                 or b'liquidphase$destroyListAffect' in piston_base)
-            has_piston_strip = b'liquidphase$stripCarriedPhase' in piston_base
+            has_piston_strip = b'liquidphase$stripCarriedFilling' in piston_base
         elif vnum >= (0, 2, 3):
-            replace_mixin = z.read('org/liquidphase/mixin/PhaseCellReplaceMixin.class')
+            replace_mixin = z.read('org/liquidphase/mixin/FillingCellReplaceMixin.class')
             block_item = z.read('org/liquidphase/mixin/BlockItemMixin.class')
             piston_base = z.read('org/liquidphase/mixin/PistonBaseBlockMixin.class')
-            has_replace_mixin = b'liquidphase$phaseCellIsReplaceableForHost' in replace_mixin
-            has_phase_write = b'liquidphase$captureCellPhase' in block_item
+            has_replace_mixin = b'liquidphase$fillingCellIsReplaceableForHost' in replace_mixin
+            has_filling_write = b'liquidphase$captureCellFilling' in block_item
             has_unified_cell = True
-            # 活塞：破坏列表标记（≤1.21.1 走 setBlock 重定向，1.21.10+ 走 affect 重定向）+ 移动状态剥相。
+            # 活塞：破坏列表标记（≤1.21.1 走 setBlock 重定向，1.21.10+ 走 affect 重定向）+ 移动状态剥填充。
             has_piston_hooks = (b'liquidphase$markDestroyListSetBlock' in piston_base
                                 or b'liquidphase$destroyListAffect' in piston_base)
-            has_piston_strip = b'liquidphase$stripCarriedPhase' in piston_base
+            has_piston_strip = b'liquidphase$stripCarriedFilling' in piston_base
         else:
             replace_mixin = z.read('org/liquidphase/mixin/RedstoneWireReplaceMixin.class')
             block_item = z.read('org/liquidphase/mixin/BlockItemMixin.class')
             has_replace_mixin = b'liquidphase$wireIsReplaceableForHost' in replace_mixin
-            has_phase_write = b'liquidphase$captureWirePower' in block_item
+            has_filling_write = b'liquidphase$captureWirePower' in block_item
             has_unified_cell = True
             has_piston_hooks = has_piston_strip = True
         removed_wire_use = 'org/liquidphase/mixin/RedstoneWireUseMixin.class' not in names
@@ -178,7 +200,7 @@ for ver, jar in jars():
         # 新增的渲染/同步实现必须在包里。
         markers = dict(REQUIRED_MARKERS)
         if ver in LAYER_MARKER_VERSIONS:
-            markers['org/liquidphase/mixin/client/PhaseRenderLayerMixin.class'] = b'liquidphase$phasedLayer'
+            markers['org/liquidphase/mixin/client/FillingRenderLayerMixin.class'] = b'liquidphase$filledLayer'
         missing_markers = []
         for path, marker in markers.items():
             if path not in names:
@@ -199,11 +221,11 @@ for ver, jar in jars():
 
         # 外壳 16 个功率档位：模型与贴图都必须齐全且互不相同。
         shell_gaps = [p for p in SHELL_POWERS
-                      if 'assets/liquidphase/models/block/redstone_phase_%d.json' % p not in names
-                      or 'assets/liquidphase/textures/block/redstone_phase_%d.png' % p not in names]
-        shell_textures = {z.read('assets/liquidphase/textures/block/redstone_phase_%d.png' % p)
+                      if 'assets/liquidphase/models/block/redstone_filling_%d.json' % p not in names
+                      or 'assets/liquidphase/textures/block/redstone_filling_%d.png' % p not in names]
+        shell_textures = {z.read('assets/liquidphase/textures/block/redstone_filling_%d.png' % p)
                           for p in SHELL_POWERS
-                          if 'assets/liquidphase/textures/block/redstone_phase_%d.png' % p in names}
+                          if 'assets/liquidphase/textures/block/redstone_filling_%d.png' % p in names}
         if len(shell_textures) != len(list(SHELL_POWERS)):
             shell_gaps.append('power textures not all distinct')
 
@@ -270,7 +292,7 @@ for ver, jar in jars():
             missing_markers.append('layer mixin config wired on 26.3')
 
         # 方案 C：**每一个**被本 mod 改写过的 blockstate 都必须有一条无条件的
-        # `liquidphase:block/dynamic` part（红石外壳/元件相的几何由它按坐标发射）。
+        # `liquidphase:block/dynamic` part（红石外壳/元件填充的几何由它按坐标发射）。
         missing_dynamic = []
         for path in blockstates:
             block = path[len('assets/minecraft/blockstates/'):-len('.json')]
@@ -288,8 +310,8 @@ for ver, jar in jars():
                 missing_dynamic.append(block)
 
         # 反向：清单里每个 id 都要有产物，且产物集合不能有清单之外的多余项。
-        # 只比数量不够——清单两边各错一个、数量一样，漏掉的那个方块仍然不显示红石相。
-        ids_file = 'tools/phase-blocks/%s.ids' % ver
+        # 只比数量不够——清单两边各错一个、数量一样，漏掉的那个方块仍然不显示红石填充。
+        ids_file = 'tools/filling-blocks/%s.ids' % ver
         missing_blockstates = []
         if os.path.exists(ids_file):
             ids = [line.strip() for line in open(ids_file, encoding='utf-8') if line.strip()]
@@ -302,30 +324,34 @@ for ver, jar in jars():
                 missing_blockstates.append('unlisted: %s' % unlisted[:5])
 
         # 随 jar 发布的清单必须与这里读到的清单一致（防止打包漏带资源）。
-        shipped = 'phase-blocks.ids'
+        shipped = 'filling-blocks.ids'
         if shipped in names:
             bundled = {line.strip() for line in z.read(shipped).decode('utf-8').splitlines()
                        if line.strip() and not line.startswith('#')}
             if bundled != set(ids if os.path.exists(ids_file) else ()):
-                missing_blockstates.append('bundled phase-blocks.ids != tools/phase-blocks/%s.ids' % ver)
+                missing_blockstates.append('bundled filling-blocks.ids != tools/filling-blocks/%s.ids' % ver)
         else:
-            missing_blockstates.append('bundled phase-blocks.ids missing')
+            missing_blockstates.append('bundled filling-blocks.ids missing')
 
-        line_ok = (bad == 0 and has_replace_mixin and has_phase_write and has_unified_cell
+        missing_fluids = [c for c in FLUID_CLASSES if c not in names]
+        missing_tags = [t for t in FLUID_TAGS if t not in names]
+        line_ok = (bad == 0 and has_replace_mixin and has_filling_write and has_unified_cell
                    and has_piston_hooks and has_piston_strip
                    and removed_wire_use and removed_wire_ctx
                    and not missing_markers and not missing_dynamic and not missing_blockstates
+                   and not missing_fluids and not missing_tags
                    and not cullface_models and not shell_gaps and not element_gaps
                    and always_true == 0)
         ok = ok and line_ok
         print('%-8s ver=%-8s blockstates=%-5d bad_conds=%-3d always_true=%-4d replace_mixin=%s '
-              'phase_write=%s unified_cell=%s piston=%s/%s render_sync=%s cullface=%s shell=%s elements=%s '
-              'missing_dynamic=%s unrendered_ids=%s -> %s'
+              'filling_write=%s unified_cell=%s piston=%s/%s render_sync=%s cullface=%s shell=%s elements=%s '
+              'missing_dynamic=%s unrendered_ids=%s fluids=%s tags=%s -> %s'
               % (ver, mod['version'], len(blockstates), bad, always_true, has_replace_mixin,
-                 has_phase_write, has_unified_cell, has_piston_hooks, has_piston_strip,
+                 has_filling_write, has_unified_cell, has_piston_hooks, has_piston_strip,
                  'ok' if not missing_markers else missing_markers,
                  cullface_models or 'none', shell_gaps or 'ok', element_gaps or 'ok',
                  missing_dynamic or 'none', missing_blockstates or 'none',
+                  missing_fluids or 'ok', missing_tags or 'ok',
                  'OK' if line_ok else 'BROKEN'))
 
 if not jars():

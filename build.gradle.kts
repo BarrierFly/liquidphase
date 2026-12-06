@@ -109,18 +109,18 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
-// ---- 相覆盖 blockstate 生成（规划 §3.6 方案 a / 决策点 D11）----
+// ---- 填充覆盖 blockstate 生成（规划 §3.6 方案 a / 决策点 D11）----
 // 从 Loom 缓存（GRADLE_USER_HOME/caches/fabric-loom）的客户端 jar 提取宿主 blockstate，
-// 转 multipart 并追加 phase 覆盖层。依赖 python3（AGENTS.md 有环境说明）；产物进 processResources。
-val phaseBlocksFile = rootDir.resolve("tools/phase-blocks/${mcVersion}.ids")
+// 转 multipart 并追加 filling 覆盖层。依赖 python3（AGENTS.md 有环境说明）；产物进 processResources。
+val fillingBlocksFile = rootDir.resolve("tools/filling-blocks/${mcVersion}.ids")
 val blockstateOutDir = layout.buildDirectory.dir("liquidphase-blockstates")
 
-val convertBlockstates = tasks.register<Exec>("convertPhaseBlockstates") {
+val convertBlockstates = tasks.register<Exec>("convertFillingBlockstates") {
     group = "liquidphase"
-    description = "Extracts vanilla blockstates for phase-capable blocks and appends phase overlay parts."
-    onlyIf { phaseBlocksFile.exists() }
-    inputs.file(phaseBlocksFile)
-    inputs.file(rootDir.resolve("tools/gen_phase_blockstates.py"))
+    description = "Extracts vanilla blockstates for filling-capable blocks and appends filling overlay parts."
+    onlyIf { fillingBlocksFile.exists() }
+    inputs.file(fillingBlocksFile)
+    inputs.file(rootDir.resolve("tools/gen_filling_blockstates.py"))
     outputs.dir(blockstateOutDir)
     doFirst {
         val loomCache = gradle.gradleUserHomeDir.resolve("caches/fabric-loom/${mcVersion}")
@@ -130,9 +130,9 @@ val convertBlockstates = tasks.register<Exec>("convertPhaseBlockstates") {
             ?: throw GradleException("minecraft-client.jar not found in fabric-loom cache for ${mcVersion}; run any build task once to download it")
         commandLine(
             "python",
-            rootDir.resolve("tools/gen_phase_blockstates.py").absolutePath,
+            rootDir.resolve("tools/gen_filling_blockstates.py").absolutePath,
             jar.absolutePath,
-            phaseBlocksFile.absolutePath,
+            fillingBlocksFile.absolutePath,
             blockstateOutDir.get().asFile.absolutePath
         )
     }
@@ -140,26 +140,26 @@ val convertBlockstates = tasks.register<Exec>("convertPhaseBlockstates") {
 
 // 把本版本的相容方块清单也打进 jar：自检要用它跟运行时真实集合做**精确集合比对**
 // （只比数量不行——清单两边各错一个、数量一样，仍然会漏块）。
-val copyPhaseBlockIds = tasks.register<Copy>("copyPhaseBlockIds") {
+val copyFillingBlockIds = tasks.register<Copy>("copyFillingBlockIds") {
     group = "liquidphase"
-    description = "Ships tools/phase-blocks/<version>.ids so the selftest can diff it against the runtime set."
-    onlyIf { phaseBlocksFile.exists() }
-    from(phaseBlocksFile)
-    into(layout.buildDirectory.dir("liquidphase-phase-ids"))
-    rename { "phase-blocks.ids" }
+    description = "Ships tools/filling-blocks/<version>.ids so the selftest can diff it against the runtime set."
+    onlyIf { fillingBlocksFile.exists() }
+    from(fillingBlocksFile)
+    into(layout.buildDirectory.dir("liquidphase-filling-ids"))
+    rename { "filling-blocks.ids" }
 }
 
 sourceSets.main {
     resources.srcDir(blockstateOutDir)
-    resources.srcDir(layout.buildDirectory.dir("liquidphase-phase-ids"))
+    resources.srcDir(layout.buildDirectory.dir("liquidphase-filling-ids"))
 }
 
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(convertBlockstates, copyPhaseBlockIds)
+    dependsOn(convertBlockstates, copyFillingBlockIds)
 }
 // 生成的 blockstate 只属于运行时资源；为 jar/sourcesJar 声明显式依赖（sourcesJar 可能尚未注册）。
 tasks.matching { it.name == "sourcesJar" || it.name == "jar" }.configureEach {
-    dependsOn(convertBlockstates, copyPhaseBlockIds)
+    dependsOn(convertBlockstates, copyFillingBlockIds)
 }
 
 tasks.withType<JavaCompile>().configureEach {

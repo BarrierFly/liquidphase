@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""生成红石相外壳的贴图与模型（16 个功率档位各一份）。
+"""生成红石填充外壳的贴图与模型（16 个功率档位各一份）。
 
-红石相 = 宿主方块上的 ``phase = redstone_0 … redstone_15``，不再注册任何方块；
-外壳由 ``gen_phase_blockstates.py`` 以 multipart part 的形式叠加到每个宿主之上。
+红石填充 = 宿主方块上的 ``filling = redstone_0 … redstone_15``，不再注册任何方块；
+外壳由 ``gen_filling_blockstates.py`` 以 multipart part 的形式叠加到每个宿主之上。
 
 **外壳按功率着色**：原版红石线用 ``RedStoneWireBlock.COLORS`` 把功率映射成
 "暗红 → 亮红"，0 档几乎不亮。这里沿用同一条亮度曲线（``f = p/15``，
@@ -16,8 +16,8 @@
 静态生成 16 份调色板贴图在任何版本上都一致，也没有 API 差异。
 
 用法: python tools/gen_redstone_assets.py <assets/liquidphase>
-输出: <assets/liquidphase>/textures/block/redstone_phase_<p>.png
-      <assets/liquidphase>/models/block/redstone_phase_<p>.json
+输出: <assets/liquidphase>/textures/block/redstone_filling_<p>.png
+      <assets/liquidphase>/models/block/redstone_filling_<p>.json
 """
 import json
 import struct
@@ -79,11 +79,11 @@ def tinted_palette(power: int):
 
 
 def model_id(power: int) -> str:
-    return "liquidphase:block/redstone_phase_%d" % power
+    return "liquidphase:block/redstone_filling_%d" % power
 
 
 def texture_id(power: int) -> str:
-    return "liquidphase:block/redstone_phase_%d" % power
+    return "liquidphase:block/redstone_filling_%d" % power
 
 
 def build_model(power: int) -> dict:
@@ -99,7 +99,7 @@ def build_model(power: int) -> dict:
                 "to": [16 + SHELL_OVERHANG, 16 + SHELL_OVERHANG, 16 + SHELL_OVERHANG],
                 # 显式 uv=整张贴图：26.3 的 FaceBakery 按 quad UV 区域计算贴图透明度，
                 # 自动 UV（=元素包围盒）会因 -0.01..16.01 的外扩几何出界 [-1,17] 而抛
-                # IllegalArgumentException，导致整个 blockstate bake 失败、相全部不渲染。
+                # IllegalArgumentException，导致整个 blockstate bake 失败、填充全部不渲染。
                 # 显式 (0,0,16,16) 命中 SpriteContents.computeTransparency 的整图快速路径。
                 "faces": {face: {"texture": "#all", "uv": [0, 0, 16, 16]} for face in SHELL_FACES},
             }
@@ -140,16 +140,16 @@ def main() -> int:
 
     for power in range(POWER_LEVELS):
         palette = tinted_palette(power)
-        write_png(tex_dir / ("redstone_phase_%d.png" % power),
+        write_png(tex_dir / ("redstone_filling_%d.png" % power),
                   [[palette[c] for c in row] for row in TEXTURE])
-        (model_dir / ("redstone_phase_%d.json" % power)).write_text(
+        (model_dir / ("redstone_filling_%d.json" % power)).write_text(
             json.dumps(build_model(power), indent=2, sort_keys=False) + "\n", encoding="utf-8")
 
     # 老版本的单一外壳模型（0.1.10 及以前）已按功率拆分，避免残留的引用指向过时外观。
-    stale_model = model_dir / "redstone_phase.json"
+    stale_model = model_dir / "redstone_filling.json"
     if stale_model.exists():
         stale_model.unlink()
-    stale_texture = tex_dir / "redstone_phase.png"
+    stale_texture = tex_dir / "redstone_filling.png"
     if stale_texture.exists():
         stale_texture.unlink()
 

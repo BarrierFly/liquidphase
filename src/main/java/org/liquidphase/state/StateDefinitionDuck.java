@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 /**
  * 鸭子接口：注入到 {@link StateDefinition}（见 state 包的 StateManagerMixin），
- * 供 {@link PhaseStateRefresher} 给既有方块定义追加 phase 属性。
+ * 供 {@link FillingStateRefresher} 给既有方块定义追加 filling 属性。
  *
  * @param <O> the owner type (Block)
  * @param <S> the state type (BlockState)

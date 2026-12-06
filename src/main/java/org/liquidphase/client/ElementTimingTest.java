@@ -22,12 +22,12 @@ import net.minecraft.world.level.block.state.properties.ComparatorMode;
 import org.liquidphase.LiquidPhase;
 import org.liquidphase.element.ElementBlocks;
 import org.liquidphase.mixin.gametest.ServerLevelTickBlockInvoker;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.redstone.RedstoneBlocks;
 
 /**
- * 元件时序对照回归（0.2.8）：把"元件相"和"同一元件作为原版独立方块"放进两个几何对应的电路里
+ * 元件时序对照回归（0.2.8）：把"元件填充"和"同一元件作为原版独立方块"放进两个几何对应的电路里
  * **逐 tick 采样**，要求两者的输出波形完全一致（允许 0 tick 偏差；任何偏差即 FAIL）。
  * <p>
  * 原版独立方块直接放在下半砖上不行（下半砖顶面不是 RIGID 支撑），所以对照组放**完整石头**，
@@ -38,7 +38,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * 统一驱动与采样，每个 tick 只与服务器往返一次（而不是每个场景每 tick 各来一次）。
  * 整个套件约 90 tick（≈1.5 秒游戏时间），不再逐用例 waitTicks。
  * <p>
- * 覆盖：观察者（单脉冲、接力、反馈时钟、观察中继器/比较器/红石线/红石相、五个朝向、随机模糊、
+ * 覆盖：观察者（单脉冲、接力、反馈时钟、观察中继器/比较器/红石线/红石填充、五个朝向、随机模糊、
  * 周期 2/3/4/5 的 1-tick 脉冲列车、脉冲期内再触发、宿主自己排刻、驱动原版灯/线/中继器、
  * 元件→原版观察者、原版中继器→原版观察者、比较器数值变化不触发观察者、中继器 locked 翻转让观察者脉冲、
  * **原版中继器被填充态中继器宿主锁存**（直接采原版中继器的 LOCKED））、
@@ -135,7 +135,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
         index = add(scenes, index, feet, Scene::observerClock);
         index = add(scenes, index, feet, Scene::observerSeesRepeater);
         index = add(scenes, index, feet, Scene::observerSeesComparator);
-        index = add(scenes, index, feet, Scene::observerSeesRedstonePhase);
+        index = add(scenes, index, feet, Scene::observerSeesRedstoneFilling);
         index = add(scenes, index, feet, Scene::observerDrivesLamp);
         index = add(scenes, index, feet, Scene::observerDrivesWire);
         index = add(scenes, index, feet, Scene::observerHeldDuringPulse);
@@ -179,7 +179,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
     // ------------------------------------------------------------------
 
     /**
-     * 一个对照场景：左边是元件相（贴在下半砖上），右边是同一元件的原版方块。
+     * 一个对照场景：左边是元件填充（贴在下半砖上），右边是同一元件的原版方块。
      * 两边用**同一套驱动规则**与**同一种探针**，逐 tick 采出一条波形。
      */
     abstract static class Scene {
@@ -259,13 +259,13 @@ public final class ElementTimingTest implements FabricClientGameTest {
             return out;
         }
 
-        /** 探针语义：原版方块看它自己的状态，元件相看旁路表的 powered 字段。 */
+        /** 探针语义：原版方块看它自己的状态，元件填充看旁路表的 powered 字段。 */
         private static boolean anyPowered(ServerLevel level, List<BlockPos> probes) {
             for (BlockPos pos : probes) {
                 BlockState state = level.getBlockState(pos);
-                int extra = PhaseExtras.get(level, pos);
-                if (PhaseExtra.isElement(extra)) {
-                    if (PhaseExtra.powered(extra)) {
+                int extra = FillingExtras.get(level, pos);
+                if (FillingExtra.isElement(extra)) {
+                    if (FillingExtra.powered(extra)) {
                         return true;
                     }
                 } else if (state.is(Blocks.OBSERVER)) {
@@ -297,8 +297,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
         record Side(BlockPos cell, BlockPos input, BlockPos output) {
         }
 
-        /** 元件侧：下半砖 + 元件相。 */
-        static Side elementSide(ServerLevel level, BlockPos cell, PhaseExtra.Kind kind, Direction facing) {
+        /** 元件侧：下半砖 + 元件填充。 */
+        static Side elementSide(ServerLevel level, BlockPos cell, FillingExtra.Kind kind, Direction facing) {
             level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
             ElementBlocks.place(level, cell, level.getBlockState(cell), kind, facing);
@@ -332,7 +332,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
             }
         }
 
-        /** 元件侧置功率（走旁路表，由真实电源驱动时也用这个模拟"红石相"）。 */
+        /** 元件侧置功率（走旁路表，由真实电源驱动时也用这个模拟"红石填充"）。 */
         static void setWirePower(ServerLevel level, BlockPos pos, boolean powered) {
             setPower(level, pos.west(), powered);
         }
@@ -348,7 +348,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    e = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    e = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     v = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(e.cell());
                     vanillaProbes.add(v.cell());
@@ -382,8 +382,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    a = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
-                    b = elementSide(level, origin.offset(0, 0, 1), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    a = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+                    b = elementSide(level, origin.offset(0, 0, 1), FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     va = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     vb = vanillaSide(level, origin.offset(0, 0, 7), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(b.cell());
@@ -415,8 +415,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
                 void build(ServerLevel level) {
                     // 真正的反馈环：A 在 z=0 朝 SOUTH（观察面朝 z=1），B 在 z=1 朝 NORTH（观察面朝 z=0）。
                     // 这样 A 的观察面正对 B、B 的观察面正对 A，才构成自激振荡。
-                    a = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.SOUTH);
-                    elementSide(level, origin.offset(0, 0, 1), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    a = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.SOUTH);
+                    elementSide(level, origin.offset(0, 0, 1), FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     va = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.SOUTH);
                     vanillaSide(level, origin.offset(0, 0, 7), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(a.cell());
@@ -444,8 +444,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin.offset(0, 0, 1), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
-                    repeater = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.EAST);
+                    observer = elementSide(level, origin.offset(0, 0, 1), FillingExtra.Kind.OBSERVER, Direction.NORTH);
+                    repeater = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.EAST);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 7), Blocks.OBSERVER, Direction.NORTH);
                     vRepeater = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.EAST);
                     elementProbes.add(observer.cell());
@@ -479,10 +479,10 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    comparator = elementSide(level, origin, PhaseExtra.Kind.COMPARATOR, Direction.NORTH);
+                    comparator = elementSide(level, origin, FillingExtra.Kind.COMPARATOR, Direction.NORTH);
                     chest = comparator.input();
                     level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
-                    observer = elementSide(level, origin.offset(0, 0, 1), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin.offset(0, 0, 1), FillingExtra.Kind.OBSERVER, Direction.NORTH);
 
                     vComparator = vanillaSide(level, origin.offset(0, 0, 6), Blocks.COMPARATOR, Direction.NORTH);
                     vChest = vComparator.input();
@@ -503,8 +503,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
             };
         }
 
-        static Scene observerSeesRedstonePhase(TestSingleplayerContext sp, BlockPos plot) {
-            return new Scene("observer sees redstone phase", plot) {
+        static Scene observerSeesRedstoneFilling(TestSingleplayerContext sp, BlockPos plot) {
+            return new Scene("observer sees redstone filling", plot) {
                 Side observer;
                 BlockPos wire;
                 Side vObserver;
@@ -512,11 +512,11 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin.offset(0, 0, 1), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin.offset(0, 0, 1), FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     wire = origin;
                     level.setBlockAndUpdate(wire.below(), Blocks.STONE.defaultBlockState());
                     level.setBlockAndUpdate(wire, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
-                    PhaseExtras.set(level, wire, PhaseExtra.redstone(0));
+                    FillingExtras.set(level, wire, FillingExtra.redstone(0));
 
                     vObserver = vanillaSide(level, origin.offset(0, 0, 7), Blocks.OBSERVER, Direction.NORTH);
                     vWire = origin.offset(0, 0, 6);
@@ -546,7 +546,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     lamp = observer.output();
                     level.setBlockAndUpdate(lamp, Blocks.REDSTONE_LAMP.defaultBlockState());
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
@@ -581,7 +581,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     wire = observer.output();
                     level.setBlockAndUpdate(wire.below(), Blocks.STONE.defaultBlockState());
                     level.setBlockAndUpdate(wire, Blocks.REDSTONE_WIRE.defaultBlockState());
@@ -616,7 +616,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(observer.cell());
                     vanillaProbes.add(vObserver.cell());
@@ -651,7 +651,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     repeater = vanillaSide(level, observer.output(), Blocks.REPEATER, Direction.NORTH);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     vRepeater = vanillaSide(level, vObserver.output(), Blocks.REPEATER, Direction.NORTH);
@@ -684,8 +684,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    repeater = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.NORTH);
-                    observer = elementSide(level, repeater.output(), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    repeater = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.NORTH);
+                    observer = elementSide(level, repeater.output(), FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     vRepeater = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     vObserver = vanillaSide(level, vRepeater.output(), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(observer.cell());
@@ -716,7 +716,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     hostTickCell = observer.cell();
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(observer.cell());
@@ -750,7 +750,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(observer.cell());
                     vanillaProbes.add(vObserver.cell());
@@ -792,10 +792,10 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    comparator = elementSide(level, origin, PhaseExtra.Kind.COMPARATOR, Direction.NORTH);
+                    comparator = elementSide(level, origin, FillingExtra.Kind.COMPARATOR, Direction.NORTH);
                     chest = comparator.input();
                     level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
-                    observer = elementSide(level, comparator.output(), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, comparator.output(), FillingExtra.Kind.OBSERVER, Direction.NORTH);
 
                     vComparator = vanillaSide(level, origin.offset(0, 0, 6), Blocks.COMPARATOR, Direction.NORTH);
                     vChest = vComparator.input();
@@ -829,8 +829,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
                 void build(ServerLevel level) {
                     // 观察者要观察"中继器本体"所在格：中继器在 origin(z=0)，观察者放 z=1、
                     // 观察面朝 NORTH（正对中继器）。中继器 facing=NORTH → 侧向 EAST/WEST。
-                    repeater = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.NORTH);
-                    observer = elementSide(level, origin.offset(0, 0, 1), PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    repeater = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.NORTH);
+                    observer = elementSide(level, origin.offset(0, 0, 1), FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     vRepeater = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 7), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(observer.cell());
@@ -887,7 +887,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
                     // 实验组：原版中继器 + 填充态中继器宿主。宿主在 main.east()，
                     // FACING=EAST → 输出面 WEST，正对 main 的侧向锁存输入。
                     main = vanillaSide(level, origin, Blocks.REPEATER, Direction.NORTH);
-                    side = elementSide(level, main.cell().east(), PhaseExtra.Kind.REPEATER, Direction.EAST);
+                    side = elementSide(level, main.cell().east(), FillingExtra.Kind.REPEATER, Direction.EAST);
                     // 对照组：原版中继器 + 真实原版中继器。
                     vMain = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     vSide = vanillaSide(level, vMain.cell().east(), Blocks.REPEATER, Direction.EAST);
@@ -903,8 +903,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
                 @Override
                 void reset(ServerLevel level) {
                     // 装配余震之后把两侧侧向元件都恢复成未供电/未点亮。
-                    PhaseExtras.set(level, side.cell(),
-                        PhaseExtra.withPowered(PhaseExtras.get(level, side.cell()), false));
+                    FillingExtras.set(level, side.cell(),
+                        FillingExtra.withPowered(FillingExtras.get(level, side.cell()), false));
                     setRepeaterPowered(level, vSide.cell(), false);
                 }
 
@@ -913,12 +913,12 @@ public final class ElementTimingTest implements FabricClientGameTest {
                     if (tick == 6 || tick == 34) {
                         // 实验组：写旁路表（默认 WORLD 通知）→ 形状更新驱动 main.updateShape；
                         // 对照组：翻真实侧向中继器的 POWERED → 原版 updateShape。
-                        PhaseExtras.set(level, side.cell(),
-                            PhaseExtra.withPowered(PhaseExtras.get(level, side.cell()), true));
+                        FillingExtras.set(level, side.cell(),
+                            FillingExtra.withPowered(FillingExtras.get(level, side.cell()), true));
                         setRepeaterPowered(level, vSide.cell(), true);
                     } else if (tick == 20) {
-                        PhaseExtras.set(level, side.cell(),
-                            PhaseExtra.withPowered(PhaseExtras.get(level, side.cell()), false));
+                        FillingExtras.set(level, side.cell(),
+                            FillingExtra.withPowered(FillingExtras.get(level, side.cell()), false));
                         setRepeaterPowered(level, vSide.cell(), false);
                     }
                 }
@@ -948,9 +948,9 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    repeater = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.NORTH);
-                    PhaseExtras.set(level, repeater.cell(),
-                        PhaseExtra.withDelay(PhaseExtras.get(level, repeater.cell()), delay - 1));
+                    repeater = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.NORTH);
+                    FillingExtras.set(level, repeater.cell(),
+                        FillingExtra.withDelay(FillingExtras.get(level, repeater.cell()), delay - 1));
                     vRepeater = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     level.setBlockAndUpdate(vRepeater.cell(), level.getBlockState(vRepeater.cell())
                         .setValue(BlockStateProperties.DELAY, delay));
@@ -984,9 +984,9 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    repeater = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.NORTH);
-                    PhaseExtras.set(level, repeater.cell(),
-                        PhaseExtra.withDelay(PhaseExtras.get(level, repeater.cell()), 1));
+                    repeater = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.NORTH);
+                    FillingExtras.set(level, repeater.cell(),
+                        FillingExtra.withDelay(FillingExtras.get(level, repeater.cell()), 1));
                     vRepeater = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     level.setBlockAndUpdate(vRepeater.cell(), level.getBlockState(vRepeater.cell())
                         .setValue(BlockStateProperties.DELAY, 2));
@@ -1022,8 +1022,8 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    first = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.NORTH);
-                    second = elementSide(level, first.output(), PhaseExtra.Kind.REPEATER, Direction.NORTH);
+                    first = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.NORTH);
+                    second = elementSide(level, first.output(), FillingExtra.Kind.REPEATER, Direction.NORTH);
                     vFirst = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     vSecond = vanillaSide(level, vFirst.output(), Blocks.REPEATER, Direction.NORTH);
                     elementProbes.add(second.cell());
@@ -1057,7 +1057,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    repeater = elementSide(level, origin, PhaseExtra.Kind.REPEATER, Direction.NORTH);
+                    repeater = elementSide(level, origin, FillingExtra.Kind.REPEATER, Direction.NORTH);
                     vRepeater = vanillaSide(level, origin.offset(0, 0, 6), Blocks.REPEATER, Direction.NORTH);
                     elementProbes.add(repeater.cell());
                     vanillaProbes.add(vRepeater.cell());
@@ -1102,10 +1102,10 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    comparator = elementSide(level, origin, PhaseExtra.Kind.COMPARATOR, Direction.NORTH);
+                    comparator = elementSide(level, origin, FillingExtra.Kind.COMPARATOR, Direction.NORTH);
                     if (subtract) {
-                        PhaseExtras.set(level, comparator.cell(),
-                            PhaseExtra.withMode(PhaseExtras.get(level, comparator.cell()), true));
+                        FillingExtras.set(level, comparator.cell(),
+                            FillingExtra.withMode(FillingExtras.get(level, comparator.cell()), true));
                     }
                     chest = comparator.input();
                     level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
@@ -1149,7 +1149,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    comparator = elementSide(level, origin, PhaseExtra.Kind.COMPARATOR, Direction.NORTH);
+                    comparator = elementSide(level, origin, FillingExtra.Kind.COMPARATOR, Direction.NORTH);
                     chest = comparator.input();
                     level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
                     vComparator = vanillaSide(level, origin.offset(0, 0, 6), Blocks.COMPARATOR, Direction.NORTH);
@@ -1178,7 +1178,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, Direction.NORTH);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, Direction.NORTH);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, Direction.NORTH);
                     elementProbes.add(observer.cell());
                     vanillaProbes.add(vObserver.cell());
@@ -1209,7 +1209,7 @@ public final class ElementTimingTest implements FabricClientGameTest {
 
                 @Override
                 void build(ServerLevel level) {
-                    observer = elementSide(level, origin, PhaseExtra.Kind.OBSERVER, facing);
+                    observer = elementSide(level, origin, FillingExtra.Kind.OBSERVER, facing);
                     vObserver = vanillaSide(level, origin.offset(0, 0, 6), Blocks.OBSERVER, facing);
                     elementProbes.add(observer.cell());
                     vanillaProbes.add(vObserver.cell());

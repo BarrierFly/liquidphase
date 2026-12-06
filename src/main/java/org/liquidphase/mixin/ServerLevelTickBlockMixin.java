@@ -3,8 +3,8 @@ package org.liquidphase.mixin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 有就执行元件刻并取消原版调用；没有就原样放行。
  * <ul>
  *   <li>宿主自己的计划刻用 {@code (pos, hostBlock)} 槽位，与元件槽位互不影响；</li>
- *   <li>原版元件方块（真方块）排下的刻在"该格已经是元件相"之后也会走这里——吸收真实元件时
+ *   <li>原版元件方块（真方块）排下的刻在"该格已经是元件填充"之后也会走这里——吸收真实元件时
  *       正是靠这一点让"填充形态直接照常继承"（正在脉冲的侦测器会在原定时刻复位）；</li>
  *   <li>没有匹配条目的刻（例如真元件方块自己排的刻而那一格还没被吸收）原样放行给原版。</li>
  * </ul>
@@ -34,8 +34,17 @@ public abstract class ServerLevelTickBlockMixin {
     @Inject(method = "tickBlock", at = @At("HEAD"), cancellable = true)
     private void liquidphase$tickElement(BlockPos pos, net.minecraft.world.level.block.Block type, CallbackInfo ci) {
         ServerLevel level = (ServerLevel) (Object) this;
-        int extra = PhaseExtras.get(level, pos);
-        if (!PhaseExtra.isElement(extra)) {
+        if (type == net.minecraft.world.level.block.Blocks.FROSTED_ICE) {
+            BlockState frostedState = level.getBlockState(pos);
+            if (org.liquidphase.filling.FillingHelper.getFilling(frostedState).isFrosted()) {
+                // 霜冰推进用原版 FrostedIce 方块当 tick key，与宿主自己的计划刻分槽（D7）。
+                org.liquidphase.filling.FillingHelper.frostedScheduledTick(level, pos, frostedState, level.getRandom());
+                ci.cancel();
+            }
+            return;
+        }
+        int extra = FillingExtras.get(level, pos);
+        if (!FillingExtra.isElement(extra)) {
             return;
         }
         net.minecraft.world.level.block.Block key = org.liquidphase.element.ElementBlocks.tickKey(extra);
@@ -45,7 +54,7 @@ public abstract class ServerLevelTickBlockMixin {
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) {
             // 条目还在但方块没了：清掉，避免僵尸刻。
-            PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.NONE);
+            FillingExtras.set(level, pos, FillingExtra.EMPTY, FillingExtras.Notify.NONE);
             return;
         }
         org.liquidphase.element.ElementBlocks.tick(level, pos, state, extra);

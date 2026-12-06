@@ -9,16 +9,16 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 含相/带条目宿主按完整实体方块支撑，而非宿主轮廓判定。 */
+/** 含填充/带条目宿主按完整实体方块支撑，而非宿主轮廓判定。 */
 @Mixin(ItemFrame.class)
 public abstract class VanillaElementSupportMixin {
 
@@ -63,7 +63,7 @@ public abstract class VanillaElementSupportMixin {
         boolean solid = state.isSolid();
         //?}
         return solid || (direction.getAxis().isHorizontal() && DiodeBlock.isDiode(state))
-            || !PhaseExtra.isEmpty(PhaseExtras.get(level, pos))
-            || PhaseHelper.getPhase(state) != Phase.NONE;
+            || !FillingExtra.isEmpty(FillingExtras.get(level, pos))
+            || FillingHelper.getFilling(state) != Filling.NONE;
     }
 }

@@ -1,0 +1,7 @@
+{
+  "values": [
+    { "id": "liquidphase:repeater", "required": false },
+    { "id": "liquidphase:comparator", "required": false },
+    { "id": "liquidphase:observer", "required": false }
+  ]
+}

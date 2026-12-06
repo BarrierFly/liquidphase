@@ -10,9 +10,9 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseHelper;
-import org.liquidphase.phase.PhaseTargeting;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingHelper;
+import org.liquidphase.filling.FillingTargeting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,12 +20,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 全部相行为的状态级核心 mixin（BlockBehaviour.BlockStateBase 是统一分发点，
+ * 全部填充行为的状态级核心 mixin（BlockBehaviour.BlockStateBase 是统一分发点，
  * 子类覆写不会遮蔽注入——比 fork 的块级方案更稳）。
  * <p>
- * 覆盖：熔岩相的流体态与 15 级光照；随机刻（火蔓延/冰融化/霜裂推进）；
- * 计划刻（霜裂推进）；onPlace（霜裂起搏）；破坏保留（旧状态被移除时相实体化）；
- * 邻居变化（熔岩相遇水凝固、霜冰相邻融化）。
+ * 覆盖：熔岩填充的流体态与 15 级光照；随机刻（火蔓延/冰融化/霜裂推进）；
+ * 计划刻（霜裂推进）；onPlace（霜裂起搏）；破坏保留（旧状态被移除时填充实体化）；
+ * 邻居变化（熔岩填充遇水凝固、霜冰填充邻融化）。
  * <p>
  * 版本差异：移除钩子 ≤1.21.1 用状态级 onRemove，1.21.10+ 用 affectNeighborsAfterRemoval；
  * 邻居更新 ≤1.20.1 叫 neighborChanged、1.21.1 起改名 handleNeighborChanged，
@@ -41,15 +41,15 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "getFluidState", at = @At("HEAD"), cancellable = true)
     private void liquidphase$getFluidState(CallbackInfoReturnable<FluidState> cir) {
         BlockState self = (BlockState) (Object) this;
-        if (PhaseHelper.isLava(self)) {
+        if (FillingHelper.isLava(self)) {
             cir.setReturnValue(Fluids.LAVA.defaultFluidState());
             return;
         }
         // 含水宿主（含 0.2.0 起补了 WATERLOGGED 的传送门）要像原版含水方块一样
-        // 报告水为源，流体渲染与流体刻才会把它当水。带材料相时互斥（filling != none）。
+        // 报告水为源，流体渲染与流体刻才会把它当水。带材料填充时互斥（filling != none）。
         if (self.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
             && self.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
-            && PhaseHelper.getPhase(self) == Phase.NONE) {
+            && FillingHelper.getFilling(self) == Filling.NONE) {
             cir.setReturnValue(Fluids.WATER.getSource(false));
         }
     }
@@ -57,31 +57,31 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "getLightEmission", at = @At("HEAD"), cancellable = true)
     private void liquidphase$getLightEmission(CallbackInfoReturnable<Integer> cir) {
         BlockState self = (BlockState) (Object) this;
-        if (PhaseHelper.isLava(self)) {
+        if (FillingHelper.isLava(self)) {
             cir.setReturnValue(15);
         }
     }
 
     // ------------------------------------------------------------------
-    // 直接挖相（决策点 D8）：瞄准固体相区域时，挖掘进度按相材质伪状态计算
+    // 直接挖填充（决策点 D8）：瞄准固体填充区域时，挖掘进度按填充材质伪状态计算
     // ------------------------------------------------------------------
 
     @Inject(method = "getDestroyProgress", at = @At("HEAD"), cancellable = true)
     private void liquidphase$getDestroyProgress(Player player, net.minecraft.world.level.BlockGetter level, BlockPos pos,
                                                 CallbackInfoReturnable<Float> cir) {
         BlockState self = (BlockState) (Object) this;
-        int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
-        boolean redstone = org.liquidphase.phase.PhaseExtra.isRedstone(extra);
-        if ((PhaseHelper.isSolidPhase(self) || redstone) && level instanceof net.minecraft.world.level.Level actualLevel
-            && PhaseTargeting.isPhaseTarget(player, actualLevel, pos)) {
-            cir.setReturnValue(PhaseTargeting.pseudoState(self, extra).getDestroyProgress(player, level, pos));
+        int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
+        boolean redstone = org.liquidphase.filling.FillingExtra.isRedstone(extra);
+        if ((FillingHelper.isSolidFilling(self) || redstone) && level instanceof net.minecraft.world.level.Level actualLevel
+            && FillingTargeting.isFillingTarget(player, actualLevel, pos)) {
+            cir.setReturnValue(FillingTargeting.pseudoState(self, extra).getDestroyProgress(player, level, pos));
             return;
         }
         // 元件（G-硬度 (b)）：按"原版元件方块自己"的硬度算——中继器/比较器 instabreak、
         // 侦测器 strength(3.0)+requiresCorrectToolForDrops；与宿主是什么无关。
-        if (org.liquidphase.phase.PhaseExtra.isElement(extra)
+        if (org.liquidphase.filling.FillingExtra.isElement(extra)
             && level instanceof net.minecraft.world.level.Level actualLevel
-            && PhaseTargeting.isElementTarget(player, actualLevel, pos)) {
+            && FillingTargeting.isElementTarget(player, actualLevel, pos)) {
             BlockState pseudo = org.liquidphase.element.ElementBlocks.miningPseudoState(extra);
             if (pseudo != null) {
                 cir.setReturnValue(pseudo.getDestroyProgress(player, level, pos));
@@ -96,15 +96,15 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "isRandomlyTicking", at = @At("HEAD"), cancellable = true)
     private void liquidphase$isRandomlyTicking(CallbackInfoReturnable<Boolean> cir) {
         BlockState self = (BlockState) (Object) this;
-        Phase phase = PhaseHelper.getPhase(self);
-        if (phase == Phase.NONE) {
+        Filling filling = FillingHelper.getFilling(self);
+        if (filling == Filling.NONE) {
             return;
         }
         boolean ticks;
-        if (phase == Phase.LAVA || phase == Phase.OBSIDIAN) {
-            // 熔岩相复刻火蔓延（决策点 D6）；黑曜石相不需要随机刻。
-            ticks = phase == Phase.LAVA;
-        } else if (phase == Phase.ICE) {
+        if (filling == Filling.LAVA || filling == Filling.OBSIDIAN) {
+            // 熔岩填充复刻火蔓延（决策点 D6）；黑曜石填充不需要随机刻。
+            ticks = filling == Filling.LAVA;
+        } else if (filling == Filling.ICE) {
             ticks = true;
         } else {
             // 霜冰：1.19.4/1.20.1 原版走随机刻，1.21.1+ 原版走 onPlace+计划刻。
@@ -124,14 +124,14 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "randomTick", at = @At("HEAD"))
     private void liquidphase$randomTick(ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random, CallbackInfo ci) {
         BlockState self = (BlockState) (Object) this;
-        Phase phase = PhaseHelper.getPhase(self);
-        if (phase == Phase.LAVA) {
-            PhaseHelper.lavaRandomTick(level, pos, self, random);
-        } else if (phase == Phase.ICE) {
-            PhaseHelper.iceRandomTick(level, pos, self, random);
-        } else if (phase.isFrosted()) {
+        Filling filling = FillingHelper.getFilling(self);
+        if (filling == Filling.LAVA) {
+            FillingHelper.lavaRandomTick(level, pos, self, random);
+        } else if (filling == Filling.ICE) {
+            FillingHelper.iceRandomTick(level, pos, self, random);
+        } else if (filling.isFrosted()) {
             //? if 1.19.4 || 1.20.1 {
-            /*PhaseHelper.frostedRandomTick(level, pos, self, random);
+            /*FillingHelper.frostedRandomTick(level, pos, self, random);
              *///?}
         }
     }
@@ -139,12 +139,12 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "tick", at = @At("HEAD"))
     private void liquidphase$tick(ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource random, CallbackInfo ci) {
         BlockState self = (BlockState) (Object) this;
-        if (PhaseHelper.getPhase(self).isFrosted()) {
-            PhaseHelper.frostedScheduledTick(level, pos, self, random);
+        if (FillingHelper.getFilling(self).isFrosted()) {
+            FillingHelper.frostedScheduledTick(level, pos, self, random);
         }
-        // 红石相的计划刻仍挂在宿主方块上（红石线本身也在宿主状态里体现，与元件不同）。
-        int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
-        if (org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
+        // 红石填充的计划刻仍挂在宿主方块上（红石线本身也在宿主状态里体现，与元件不同）。
+        int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
+        if (org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
             org.liquidphase.redstone.RedstoneBlocks.tick(level, pos, self);
         }
         // 元件**不再**由宿主 tick 推进（0.2.7，根因 B）：元件计划刻的 tick key 是原版元件方块，
@@ -155,14 +155,14 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "onPlace", at = @At("HEAD"))
     private void liquidphase$onPlace(Level level, BlockPos pos, BlockState oldState, boolean movedByPiston, CallbackInfo ci) {
         BlockState self = (BlockState) (Object) this;
-        PhaseHelper.scheduleFrostTickIfNeeded(level, pos, self);
-        // 红石相落地（无论哪条组装路径、无论初始功率写的是 0 还是原线功率）一律立即
+        FillingHelper.scheduleFrostTickIfNeeded(level, pos, self);
+        // 红石填充落地（无论哪条组装路径、无论初始功率写的是 0 还是原线功率）一律立即
         // 按邻居重算——镜像原版红石线 onPlace → updatePowerStrength。
         // 元件不在这里补任何东西：装配路径自己按原版口径排刻/补 locked（{@code ElementBlocks.place}），
         // 吸收真实元件时状态在那个 tick 槽位里已经排好了。
-        int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
-        if (self.getBlock() instanceof org.liquidphase.phase.PhaseCapable
-            && org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
+        int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
+        if (self.getBlock() instanceof org.liquidphase.filling.FillingCapable
+            && org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
             org.liquidphase.redstone.RedstoneBlocks.neighborChanged(level, pos, self);
         }
     }
@@ -174,9 +174,9 @@ public abstract class BlockStateBaseMixin {
     @Inject(method = "getPistonPushReaction", at = @At("HEAD"), cancellable = true)
     private void liquidphase$pushReaction(CallbackInfoReturnable<net.minecraft.world.level.material.PushReaction> cir) {
         BlockState self = (BlockState) (Object) this;
-        if (PhaseHelper.getPhase(self) == Phase.OBSIDIAN) {
+        if (FillingHelper.getFilling(self) == Filling.OBSIDIAN) {
             // 黑曜石填充相一律推不动（0.2.3 用户口径）：推动、粘性拉回、黏液链全部失败。
-            // 其余相可被推动，但相不随方块移动（见 liquidphase$removed 的活塞路径分发）。
+            // 其余填充可被推动，但填充不随方块移动（见 liquidphase$removed 的活塞路径分发）。
             // 26.3 的 PushReaction 枚举改名（BLOCK → IMMOVEABLE，NORMAL → PUSH_PULL，
             // DESTROY → POPPED，PUSH_ONLY → PUSH）。
             //? if 26.3 {
@@ -188,16 +188,16 @@ public abstract class BlockStateBaseMixin {
     }
 
     // ------------------------------------------------------------------
-    // 破坏保留（规划 §3.0.3）/活塞路径（0.2.3）：旧状态被移除时相的去向。
+    // 破坏保留（规划 §3.0.3）/活塞路径（0.2.3）：旧状态被移除时填充的去向。
     // 四条路径（movedByPiston 与原格内容共同区分）：
     //   ① 普通破坏（!moved、原格空气、非破坏列表）→ 尝试原位保留：实体化后的真实方块
     //      通过 canSurvive 才留下；红石线/元件失去支撑时改掉对应物品。
-    //   ② 活塞破坏列表摧毁（!moved + PistonPhaseOps 标记）→ 相弹出为物品。
-    //   ③ 推动覆盖（moved、原格 = 移塞方块）→ 相弹出为物品（相不随方块移动）。
+    //   ② 活塞破坏列表摧毁（!moved + PistonFillingOps 标记）→ 填充弹出为物品。
+    //   ③ 推动覆盖（moved、原格 = 移塞方块）→ 填充弹出为物品（填充不随方块移动）。
     //   ④ 拉动/剩余清理（moved、原格空气）→ 与 ① 相同：能存活就留下，否则掉落。
     //   ⑤ 方块被另一个方块直接替换（非活塞、非破坏列表、非"方块写入流程内部"）→
-    //      **统一不弹出物品**，只清旁路条目；材料相随旧状态消失。
-    // 熔岩相经由 getFluidState 的 createLegacyBlock 在普通破坏时天然留下熔岩源，这里只补固体相。
+    //      **统一不弹出物品**，只清旁路条目；材料填充随旧状态消失。
+    // 熔岩填充经由 getFluidState 的 createLegacyBlock 在普通破坏时天然留下熔岩源，这里只补固体填充。
     // ------------------------------------------------------------------
 
     //? if 1.19.4 || 1.20.1 || 1.21.1 {
@@ -215,16 +215,16 @@ public abstract class BlockStateBaseMixin {
     //?}
 
     /**
-     * 方块被移除：按路径决定相的去向（见上），并清掉旁路条目。
+     * 方块被移除：按路径决定填充的去向（见上），并清掉旁路条目。
      * <p>
      * 旁路表条目的清理点由移除路径与 {@code LevelChunkExtraMixin} 共同负责：
-     * 移除钩子会先读条目做实体化/掉落，随后按 {@link PhaseExtras.Notify#INSIDE_BLOCK_WRITE}
+     * 移除钩子会先读条目做实体化/掉落，随后按 {@link FillingExtras.Notify#INSIDE_BLOCK_WRITE}
      * 清表；如果某条路径的移除钩子没跑（例如不带 UPDATE_NEIGHBORS 的写入），
      * {@code LevelChunkExtraMixin} 的 RETURN 兜底只清表，不再弹出物品。
      * <p>
-     * 原格保留口径：熔岩相 = 熔岩源；固相 = 对应真实方块；红石相 = 对应功率红石线；
-     * 元件相 = 对应参数的原版元件方块。保留前统一走 {@code canSurvive}：能存活才留下，
-     * 否则按 {@link org.liquidphase.phase.PhaseDrops} 掉落（冰/霜冰无物品）。
+     * 原格保留口径：熔岩填充 = 熔岩源；固体填充 = 对应真实方块；红石填充 = 对应功率红石线；
+     * 元件填充 = 对应参数的原版元件方块。保留前统一走 {@code canSurvive}：能存活才留下，
+     * 否则按 {@link org.liquidphase.filling.FillingDrops} 掉落（冰/霜冰无物品）。
      * 活塞破坏列表/推动覆盖仍走“弹出物品”口径；被另一个方块直接替换统一不弹出物品。
      */
     private void liquidphase$removed(Level level, BlockPos pos, BlockState self, BlockState newState,
@@ -233,52 +233,55 @@ public abstract class BlockStateBaseMixin {
         if (newState != null && self.getBlock() == newState.getBlock()) {
             return;
         }
-        int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
+        int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
         // B12：真实元件/线上的条目是吸收预写的；命令补偿波再次进入时不得弹出。
-        if (!org.liquidphase.phase.PhaseExtra.isEmpty(
+        if (!org.liquidphase.filling.FillingExtra.isEmpty(
                 org.liquidphase.element.ElementBlocks.extraOfBlock(self))
             || org.liquidphase.redstone.RedstoneBlocks.isWire(self)) {
             return;
         }
-        boolean hasEntry = !org.liquidphase.phase.PhaseExtra.isEmpty(extra);
-        boolean hasMaterialPhase = PhaseHelper.getPhase(self) != Phase.NONE;
-        if (!hasEntry && !hasMaterialPhase) {
+        boolean hasEntry = !org.liquidphase.filling.FillingExtra.isEmpty(extra);
+        boolean hasMaterialFilling = FillingHelper.getFilling(self) != Filling.NONE;
+        if (!hasEntry && !hasMaterialFilling) {
             return;
         }
-        boolean cellAir = level.getBlockState(pos).isAir();
+        BlockState current = level.getBlockState(pos);
+        BlockState materialized = org.liquidphase.filling.FillingRetention.materializedState(self, extra);
+        boolean cellAir = current.isAir();
+        boolean cellMaterialized = materialized != null && current == materialized;
         boolean popItems = false;
         if (movedByPiston) {
             // ③ 推动覆盖（原格被移塞方块占据）→ 弹出；④ 拉动/剩余清理（原格空气）→ 实体化。
             popItems = !cellAir;
-        } else if (org.liquidphase.phase.PistonPhaseOps.inDestroyList()) {
+        } else if (org.liquidphase.filling.PistonFillingOps.inDestroyList()) {
             // ② 活塞破坏列表摧毁 → 弹出。
             popItems = true;
-        } else if (!cellAir) {
+        } else if (!cellAir && !cellMaterialized) {
             // ⑤ 方块被另一个方块直接替换：统一不弹出物品。
-            //    材料相随旧状态一起消失；红石/元件条目只清表，由那次方块写入流程自己发通知。
+            //    材料填充随旧状态一起消失；红石/元件条目只清表，由那次方块写入流程自己发通知。
             if (hasEntry) {
-                org.liquidphase.phase.PhaseExtras.set(level, pos, org.liquidphase.phase.PhaseExtra.EMPTY,
-                    org.liquidphase.phase.PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
+                org.liquidphase.filling.FillingExtras.set(level, pos, org.liquidphase.filling.FillingExtra.EMPTY,
+                    org.liquidphase.filling.FillingExtras.Notify.INSIDE_BLOCK_WRITE);
             }
             return;
         } else {
-            // ① 普通破坏 → 尝试原位保留，存活条件由 PhaseRetention 统一判定。
+            // ① 普通破坏，或 Level.destroyBlock/removeBlock 已自动实体化 → 存活条件由 FillingRetention 判定。
         }
         if (popItems) {
-            liquidphase$popPhase(level, pos, self, extra);
+            liquidphase$popFilling(level, pos, self, extra);
         } else {
-            org.liquidphase.phase.PhaseRetention.retainOrDrop(level, pos, self, extra);
+            org.liquidphase.filling.FillingRetention.retainOrDrop(level, pos, self, extra);
         }
         if (hasEntry) {
             // 这次移除本身就是一次方块写入流程：基础通道由它自己发。
-            org.liquidphase.phase.PhaseExtras.set(level, pos, org.liquidphase.phase.PhaseExtra.EMPTY,
-                org.liquidphase.phase.PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
+            org.liquidphase.filling.FillingExtras.set(level, pos, org.liquidphase.filling.FillingExtra.EMPTY,
+                org.liquidphase.filling.FillingExtras.Notify.INSIDE_BLOCK_WRITE);
         }
     }
 
-    /** 弹出为物品（活塞"挤掉/摧毁"口径）：口径见 {@link org.liquidphase.phase.PhaseDrops}。 */
-    private void liquidphase$popPhase(Level level, BlockPos pos, BlockState self, int extra) {
-        ItemStack stack = org.liquidphase.phase.PhaseDrops.droppedItem(PhaseHelper.getPhase(self), extra);
+    /** 弹出为物品（活塞"挤掉/摧毁"口径）：口径见 {@link org.liquidphase.filling.FillingDrops}。 */
+    private void liquidphase$popFilling(Level level, BlockPos pos, BlockState self, int extra) {
+        ItemStack stack = org.liquidphase.filling.FillingDrops.droppedItem(FillingHelper.getFilling(self), extra);
         if (!stack.isEmpty()) {
             Block.popResource(level, pos, stack);
         }
@@ -290,11 +293,11 @@ public abstract class BlockStateBaseMixin {
     private void liquidphase$shouldRedstoneWireConnectTo(net.minecraft.world.level.BlockGetter level, BlockPos pos,
                                                          net.minecraft.core.Direction direction, CallbackInfoReturnable<Boolean> cir) {
         BlockState self = (BlockState) (Object) this;
-        int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
-        if (org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
+        int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
+        if (org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
             cir.setReturnValue(direction == null
                 || org.liquidphase.redstone.RedstoneBlocks.exposed(self, direction.getOpposite()));
-        } else if (org.liquidphase.phase.PhaseExtra.isElement(extra)) {
+        } else if (org.liquidphase.filling.FillingExtra.isElement(extra)) {
             cir.setReturnValue(direction != null
                 && org.liquidphase.element.ElementBlocks.connectsOnFace(extra, direction)
                 && org.liquidphase.redstone.RedstoneBlocks.exposed(self, direction.getOpposite()));
@@ -303,7 +306,7 @@ public abstract class BlockStateBaseMixin {
      *///?}
 
     // ------------------------------------------------------------------
-    // 邻居变化：熔岩相遇水凝固（原版 shouldSpreadLiquid 等价检查）+ 霜冰相邻融化
+    // 邻居变化：熔岩填充遇水凝固（原版 shouldSpreadLiquid 等价检查）+ 霜冰填充邻融化
     // ------------------------------------------------------------------
 
     //? if 1.19.4 || 1.20.1 {
@@ -324,22 +327,22 @@ public abstract class BlockStateBaseMixin {
     }
     //?}
 
-    /** 邻居变化：相凝固/霜冰相邻/红石相重算/元件重算/炼药锅——签名差异只在上面的注入。 */
+    /** 邻居变化：填充凝固/霜冰填充邻/红石填充重算/元件重算/炼药锅——签名差异只在上面的注入。 */
     private void liquidphase$onNeighbor(Level level, BlockPos pos, Block neighborBlock) {
         BlockState self = (BlockState) (Object) this;
         if (level instanceof ServerLevel serverLevel) {
-            if (PhaseHelper.isLava(self)) {
-                PhaseHelper.solidifyIfWaterNearby(serverLevel, pos, self);
+            if (FillingHelper.isLava(self)) {
+                FillingHelper.solidifyIfWaterNearby(serverLevel, pos, self);
                 // 缺口 C（audit v2 §2.3，0.1.15 修）：原版源块靠 updateShape/neighborChanged
                 // 在邻居变化时重排流体 tick 实现重流；scheduleLavaFlowTick 此前是死代码，
-                // 熔岩相流出一次后不再重流。接线后与原版源块语义对齐。
-                PhaseHelper.scheduleLavaFlowTick(serverLevel, pos, self);
+                // 熔岩填充流出一次后不再重流。接线后与原版源块语义对齐。
+                FillingHelper.scheduleLavaFlowTick(serverLevel, pos, self);
             }
-            PhaseHelper.frostedNeighborChanged(level, pos, self, neighborBlock);
-            int extra = org.liquidphase.phase.PhaseExtras.get(level, pos);
-            if (org.liquidphase.phase.PhaseExtra.isRedstone(extra)) {
+            FillingHelper.frostedNeighborChanged(level, pos, self, neighborBlock);
+            int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
+            if (org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
                 org.liquidphase.redstone.RedstoneBlocks.neighborChanged(serverLevel, pos, self);
-            } else if (org.liquidphase.phase.PhaseExtra.isElement(extra)) {
+            } else if (org.liquidphase.filling.FillingExtra.isElement(extra)) {
                 org.liquidphase.element.ElementBlocks.neighborChanged(serverLevel, pos, self, extra);
             }
             org.liquidphase.cauldron.CauldronBehaviors.handleNeighborChanged(serverLevel, pos, self);

@@ -4,8 +4,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,15 +21,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>
  * 这里改成：HEAD 只记录旧条目，RETURN 时若旧条目**仍在**（说明移除钩子这次没有执行，例如
  * 某些不带 UPDATE_NEIGHBORS 的写入路径），才按"被替换"口径清表。
- * **被另一个方块直接替换统一不弹出物品**：材料相随旧状态消失，红石/元件条目只清表。
+ * **被另一个方块直接替换统一不弹出物品**：材料填充随旧状态消失，红石/元件条目只清表。
  * 从空气换成方块（装配/放置）不受影响：那时候本来就没有条目。
  * <p>
  * 只比 {@code getBlock()}：同一方块换状态（楼梯形状、含水、我们的 {@code filling}）保留条目——
- * {@code filling} 的写入路径由 {@code PhaseHelper} 自己负责清条目（同格只表达一个相）。
+ * {@code filling} 的写入路径由 {@code FillingHelper} 自己负责清条目（同格只表达一种填充）。
  * 客户端是纯镜像：清理由服务端广播的 {@code extra_update(0)} 驱动。
  * <p>
  * 热路径（0.2.8）：HEAD 先用 {@code previous.getBlock() != state.getBlock() &&
- * previous.getBlock() instanceof PhaseCapable} 做廉价预筛，只有确实需要记录条目时才分配
+ * previous.getBlock() instanceof FillingCapable} 做廉价预筛，只有确实需要记录条目时才分配
  * {@code int[2]}；其余情况（含客户端）push 静态只读哨兵帧 {@code NO_CAPTURE}。
  * 任何分支都只 push 一次、RETURN 都 pop 一次，嵌套同 chunk 重入仍然安全。
  */
@@ -38,7 +38,7 @@ public abstract class LevelChunkExtraMixin {
 
     /** 无捕获帧：静态只读哨兵，{@code [1]==0} 时 sweep 直接 return（finally 仍会 pop）。 */
     @Unique
-    private static final int[] LIQUIDPHASE$NO_CAPTURE = {PhaseExtra.EMPTY, 0};
+    private static final int[] LIQUIDPHASE$NO_CAPTURE = {FillingExtra.EMPTY, 0};
 
     @Unique
     private static final ThreadLocal<java.util.Deque<int[]>> LIQUIDPHASE$CAPTURES = ThreadLocal.withInitial(java.util.ArrayDeque::new);
@@ -80,9 +80,9 @@ public abstract class LevelChunkExtraMixin {
             // 条目只合法存在于宿主格；真实元件/线上的条目是本次吸收预写的，不能兜底弹出。
             // 先做廉价预筛：只有"换成另一个方块、且旧方块是宿主"才需要查表。
             if (previous.getBlock() != state.getBlock()
-                && previous.getBlock() instanceof org.liquidphase.phase.PhaseCapable) {
-                int entry = PhaseExtras.get(self.getLevel(), pos);
-                if (!PhaseExtra.isEmpty(entry)) {
+                && previous.getBlock() instanceof org.liquidphase.filling.FillingCapable) {
+                int entry = FillingExtras.get(self.getLevel(), pos);
+                if (!FillingExtra.isEmpty(entry)) {
                     frame = new int[]{entry, 1};
                 }
             }
@@ -102,12 +102,12 @@ public abstract class LevelChunkExtraMixin {
                 return;
             }
             LevelChunk self = (LevelChunk) (Object) this;
-            int current = PhaseExtras.get(self.getLevel(), pos);
+            int current = FillingExtras.get(self.getLevel(), pos);
             if (current != frame[0]) {
                 return;
             }
             Level level = self.getLevel();
-            PhaseExtras.set(level, pos, PhaseExtra.EMPTY, PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
+            FillingExtras.set(level, pos, FillingExtra.EMPTY, FillingExtras.Notify.INSIDE_BLOCK_WRITE);
         } finally {
             LIQUIDPHASE$CAPTURES.get().pop();
             if (LIQUIDPHASE$CAPTURES.get().isEmpty()) {

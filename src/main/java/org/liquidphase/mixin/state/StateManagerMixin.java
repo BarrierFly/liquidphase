@@ -28,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 注入 {@link StateDefinition}：捕获状态工厂，供 {@code PhaseStateRefresher} 扩展定义。
+ * 注入 {@link StateDefinition}：捕获状态工厂，供 {@code FillingStateRefresher} 扩展定义。
  * 结构差异（fork 已验证）：1.21.x 的 codec 在状态实例上、工厂收 (map, codec)；
  * 26.3 的 codec 挪到定义上、工厂收 (keys[], values[])。
  */

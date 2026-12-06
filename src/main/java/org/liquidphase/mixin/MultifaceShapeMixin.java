@@ -7,8 +7,8 @@ import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,8 +29,8 @@ public abstract class MultifaceShapeMixin {
 
     @Inject(method = "getShape", at = @At("HEAD"), cancellable = true)
     private void liquidphase$getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-        if (PhaseHelper.getPhase(state) != Phase.NONE) {
-            cir.setReturnValue(this.shapes.apply(state.setValue(PhaseHelper.FILLING, Phase.NONE)));
+        if (FillingHelper.getFilling(state) != Filling.NONE) {
+            cir.setReturnValue(this.shapes.apply(state.setValue(FillingHelper.FILLING, Filling.NONE)));
         }
     }
 }

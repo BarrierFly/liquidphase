@@ -6,15 +6,15 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import org.liquidphase.element.ElementBlocks;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 元件相的状态级 {@code updateShape}（方案 C）：状态里看不出有没有元件，所以每个
+ * 元件填充的状态级 {@code updateShape}（方案 C）：状态里看不出有没有元件，所以每个
  * 宿主状态都要问一次旁路表。
  * <ul>
  *   <li>侦测器：观察面（{@code facing}）邻居变化 → 排 2 tick 计划刻；</li>
@@ -47,8 +47,8 @@ public abstract class ElementShapeUpdateMixin {
 
     private void liquidphase$onShapeChange(LevelAccessor level, BlockPos pos, Direction direction) {
         BlockState self = (BlockState) (Object) this;
-        int extra = PhaseExtras.get(level, pos);
-        if (PhaseExtra.isElement(extra)) {
+        int extra = FillingExtras.get(level, pos);
+        if (FillingExtra.isElement(extra)) {
             ElementBlocks.onUpdateShape(level, pos, self, extra, direction);
         }
     }

@@ -7,8 +7,8 @@ import net.minecraft.world.level.block.BigDripleafBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 形状缓存补丁：大垂滴叶的 outline 形状表按状态建表（构造期），
- * phase 状态查表得 null 会崩。碰撞形状按 TILT 静态取，无需修复（fork 结论）。
+ * filling 状态查表得 null 会崩。碰撞形状按 TILT 静态取，无需修复（fork 结论）。
  * 字段类型分版本：≤1.21.1 是 Map（shapesCache），1.21.10+ 是 Function（shapes）。
  */
 @Mixin(BigDripleafBlock.class)
@@ -36,8 +36,8 @@ public abstract class BigDripleafShapeMixin {
 
     @Inject(method = "getShape", at = @At("HEAD"), cancellable = true)
     private void liquidphase$getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-        if (PhaseHelper.getPhase(state) != Phase.NONE) {
-            BlockState vanilla = state.setValue(PhaseHelper.FILLING, Phase.NONE);
+        if (FillingHelper.getFilling(state) != Filling.NONE) {
+            BlockState vanilla = state.setValue(FillingHelper.FILLING, Filling.NONE);
             //? if 1.21.10 || 1.21.11 || 26.3 {
             cir.setReturnValue(this.shapes.apply(vanilla));
             //?} else {

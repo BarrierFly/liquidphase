@@ -13,12 +13,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.liquidphase.element.ElementBlocks;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseAbsorption;
-import org.liquidphase.phase.PhaseCapable;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingAbsorption;
+import org.liquidphase.filling.FillingCapable;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
+import org.liquidphase.filling.FillingHelper;
 import org.liquidphase.redstone.RedstoneBlocks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,18 +32,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>
  * 方案 C 起：
  * <ul>
- *   <li>红石相不再占状态，放置/吸收只写旁路表（{@link PhaseExtras}）；</li>
- *   <li>元件相（中继器/比较器/侦测器）用**普通右键**放置——潜行右键保留原版
+ *   <li>红石填充不再占状态，放置/吸收只写旁路表（{@link FillingExtras}）；</li>
+ *   <li>元件填充（中继器/比较器/侦测器）用**普通右键**放置——潜行右键保留原版
  *       "放在宿主上面一格"的语义；</li>
- *   <li>相材料吸收（冰/霜冰/黑曜石/熔岩源/红石线/真实元件方块 ↔ 宿主）判定/门控走
- *       {@link PhaseAbsorption#cellOf} + {@link PhaseAbsorption#canAbsorbCell}，吸收写入由
+ *   <li>填充材料吸收（冰/霜冰/黑曜石/熔岩源/红石线/真实元件方块 ↔ 宿主）判定/门控走
+ *       {@link FillingAbsorption#cellOf} + {@link FillingAbsorption#canAbsorbCell}，吸收写入由
  *       改写层 {@code AbsorptionWrite} 接管；(a0)/(a) 的物品直写仍走
- *       {@code RedstoneBlocks.setRedstonePhase} / {@link PhaseHelper#fillWithPhase}。</li>
+ *       {@code RedstoneBlocks.setRedstoneFilling} / {@link FillingHelper#fillWithFilling}。</li>
  * </ul>
  * <p>
- * <b>0.2.6 修正</b>：以前"落点格是相材料格"的三分支（线/材料/元件）在这里与
- * {@code FillingPlacementMixin}/{@code FallingBlockIntoWireMixin}/{@code PhaseCellReplaceMixin}
- * 各写一份，元件只是逐个调用点被打补丁；现在统走 {@link PhaseAbsorption}。
+ * <b>0.2.6 修正</b>：以前"落点格是填充材料格"的三分支（线/材料/元件）在这里与
+ * {@code FillingPlacementMixin}/{@code FallingBlockIntoWireMixin}/{@code FillingCellReplaceMixin}
+ * 各写一份，元件只是逐个调用点被打补丁；现在统走 {@link FillingAbsorption}。
  */
 @Mixin(BlockItem.class)
 public abstract class BlockItemMixin {
@@ -54,8 +54,8 @@ public abstract class BlockItemMixin {
     @Inject(method = "place", at = @At("HEAD"), cancellable = true)
     private void liquidphase$place(BlockPlaceContext context, CallbackInfoReturnable<InteractionResult> cir) {
         Level level = context.getLevel();
-        // 客户端必须等服务端握手确认支持相（连原版服务器时永远为 false）。
-        if (!org.liquidphase.sync.PhaseSyncState.canMutateWorld(level)) {
+        // 客户端必须等服务端握手确认支持填充（连原版服务器时永远为 false）。
+        if (!org.liquidphase.sync.FillingSyncState.canMutateWorld(level)) {
             return;
         }
 
@@ -66,7 +66,7 @@ public abstract class BlockItemMixin {
         BlockPos hitPos = hit.getBlockPos();
         BlockPos landedPos = context.getClickedPos();
 
-        // (e) 元件装配：普通右键宿主 → 写入元件相；潜行右键 → 原版"放在宿主上面一格"。
+        // (e) 元件装配：普通右键宿主 → 写入元件填充；潜行右键 → 原版"放在宿主上面一格"。
         // 与材料/红石粉同构：先看命中格，再看落点格（点旁边的方块让元件"落进"宿主格）。
         // 0.2.5 及以前只认命中格，且要求有玩家；这两处都是"元件比材料少一条组装路径"的来源。
         if (liquidphase$assembleElement(level, context, hitPos)
@@ -89,7 +89,7 @@ public abstract class BlockItemMixin {
      * "放在宿主上面一格"，保留需要真实元件方块的情况）。
      * <p>
      * 这条路径与红石粉/材料物品的落点吸收<b>同源</b>：宿主判定问
-     * {@link ElementBlocks#hasCavity}（内部就是 {@link PhaseHelper#canAcceptExtra}），
+     * {@link ElementBlocks#hasCavity}（内部就是 {@link FillingHelper#canAcceptExtra}），
      * 写入问 {@link ElementBlocks#place}。
      * <p>
      * <b>0.2.6 修正的两处不对称</b>（都是"元件比材料/红石粉少一条组装路径"）：
@@ -108,12 +108,12 @@ public abstract class BlockItemMixin {
         if (player != null && player.isShiftKeyDown()) {
             return false;
         }
-        PhaseExtra.Kind kind = ElementBlocks.kindOfItem(context.getItemInHand());
-        if (kind == PhaseExtra.Kind.NONE) {
+        FillingExtra.Kind kind = ElementBlocks.kindOfItem(context.getItemInHand());
+        if (kind == FillingExtra.Kind.NONE) {
             return false;
         }
         BlockState target = level.getBlockState(pos);
-        if (!(target.getBlock() instanceof PhaseCapable) || !ElementBlocks.hasCavity(level, pos, target)) {
+        if (!(target.getBlock() instanceof FillingCapable) || !ElementBlocks.hasCavity(level, pos, target)) {
             return false;
         }
         // 朝向：中继器/比较器取水平朝向的对面；侦测器取 getNearestLookingDirection（含上/下），
@@ -123,7 +123,7 @@ public abstract class BlockItemMixin {
         Direction facing;
         if (player == null) {
             facing = Direction.NORTH;
-        } else if (kind == PhaseExtra.Kind.OBSERVER) {
+        } else if (kind == FillingExtra.Kind.OBSERVER) {
             facing = context.getNearestLookingDirection();
         } else {
             facing = context.getHorizontalDirection().getOpposite();
@@ -138,7 +138,7 @@ public abstract class BlockItemMixin {
     }
 
     /**
-     * 对目标格尝试相吸收（红石粉写红石相 / 相材料物品写相 / 相容宿主吸相材料格的相）。
+     * 对目标格尝试填充吸收（红石粉写红石填充 / 填充材料物品写填充 / 相容宿主吸填充材料格的填充）。
      * {@code true} = 已吸收（物品已消耗，放置结束）；{@code false} = 目标格不适用，交给原版流程。
      */
     private boolean liquidphase$absorbInto(Level level, BlockPlaceContext context, BlockPos target) {
@@ -147,24 +147,24 @@ public abstract class BlockItemMixin {
         Player player = context.getPlayer();
         ItemStack stack = context.getItemInHand();
 
-        // (a0) 红石粉指向相容宿主 → 该格写入红石相（旁路表）。初始功率 0，由 onPlace 立即重算。
+        // (a0) 红石粉指向相容宿主 → 该格写入红石填充（旁路表）。初始功率 0，由 onPlace 立即重算。
         if (held == Blocks.REDSTONE_WIRE
-            && targetState.getBlock() instanceof PhaseCapable
-            && PhaseHelper.canAcceptExtra(level, target, targetState)
-            && RedstoneBlocks.setRedstonePhase(level, target, targetState)) {
+            && targetState.getBlock() instanceof FillingCapable
+            && FillingHelper.canAcceptExtra(level, target, targetState)
+            && RedstoneBlocks.setRedstoneFilling(level, target, targetState)) {
             liquidphase$consume(stack, player);
             return true;
         }
 
-        // (a) 相材料物品 → 写入相容宿主。
-        Phase fromItem = PhaseAbsorption.phaseOfItem(held);
-        if (fromItem != null && targetState.getBlock() instanceof PhaseCapable
-            && PhaseHelper.fillWithPhase(level, target, targetState, fromItem)) {
+        // (a) 填充材料物品 → 写入相容宿主。
+        Filling fromItem = FillingAbsorption.fillingOfItem(held);
+        if (fromItem != null && targetState.getBlock() instanceof FillingCapable
+            && FillingHelper.fillWithFilling(level, target, targetState, fromItem)) {
             liquidphase$consume(stack, player);
             return true;
         }
 
-        // (b) 宿主落进相材料格由 Level.setBlock HEAD 双向改写层接管；这里放行原版放置流水线。
+        // (b) 宿主落进填充材料格由 Level.setBlock HEAD 双向改写层接管；这里放行原版放置流水线。
         return false;
     }
 

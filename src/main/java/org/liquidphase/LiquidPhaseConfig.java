@@ -11,8 +11,8 @@ import net.fabricmc.loader.api.FabricLoader;
  * 配置（规划 §6）：总开关（双端功能）、功能三开关、炼药锅各功能子开关。
  * 服务端权威：客户端侧只读文件用于本地渲染开关（同一份文件）。
  * <p>
- * 关闭总开关时（决策点 D9）：服务端跳过属性注入与新方块注册，所有"产生新相"的路径
- * 返回拒绝；旧存档里已存在的相会被原版状态回退机制直接丢弃（README 明示）。
+ * 关闭总开关时（决策点 D9）：服务端跳过属性注入与新方块注册，所有"产生新填充"的路径
+ * 返回拒绝；旧存档里已存在的填充会被原版状态回退机制直接丢弃（README 明示）。
  */
 public final class LiquidPhaseConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -21,18 +21,25 @@ public final class LiquidPhaseConfig {
     private static LiquidPhaseConfig instance = new LiquidPhaseConfig();
 
     // ---- 功能一（双端必装，总开关） ----
-    /** 双端功能总开关：关闭时跳过 phase 属性注入与里程碑 2 的新方块注册。 */
-    public boolean phaseEnabled = true;
+    /** 双端功能总开关：关闭时跳过 filling 属性注入与里程碑 2 的新方块注册。 */
+    public boolean fillingEnabled = true;
+
+    /**
+     * 填充流体的对外出口子开关（默认开）。只在 {@link #fillingEnabled} 为真时有效：
+     * 关闭时不注册 7 个填充流体、不加载填充标签、坐标入口回到原版结果；
+     * {@code filling} 属性与旁路表仍照常工作。
+     */
+    public boolean fillingFluidState = true;
 
     // ---- 功能三（双端必装，独立开关） ----
-    /** 液体互动（桶左键挖掘/液体物品放置）。关闭时恢复原版桶机制并允许右键收取熔岩相。 */
+    /** 液体互动（桶左键挖掘/液体物品放置）。关闭时恢复原版桶机制并允许右键收取熔岩填充。 */
     public boolean liquidInteraction = true;
 
     // ---- 渲染兼容（仅客户端生效） ----
     /**
      * 资源包兼容合并（0.1.17）：第三方资源包覆盖相容宿主的 blockstate 时，客户端在
-     * blockstate 加载点把本 mod 的相覆盖部件合并进获胜定义，使包只生效于宿主 part。
-     * 关闭则回到旧行为：包整体覆盖 blockstate、相外观静默丢失。
+     * blockstate 加载点把本 mod 的填充覆盖部件合并进获胜定义，使包只生效于宿主 part。
+     * 关闭则回到旧行为：包整体覆盖 blockstate、填充外观静默丢失。
      */
     public boolean packMerge = true;
 

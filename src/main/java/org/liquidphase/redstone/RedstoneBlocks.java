@@ -21,24 +21,24 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
+import org.liquidphase.filling.FillingHelper;
 
 /**
- * 红石相（方案 C）：宿主方块上的旁路条目 {@code kind=REDSTONE, power=0..15}。
+ * 红石填充（方案 C）：宿主方块上的旁路条目 {@code kind=REDSTONE, power=0..15}。
  * <p>
  * 功率**不占方块状态**：{@code filling} 只有 8 个材料类别。凡是要用功率的入口
  * （{@code getSignal} / {@code getDirectSignal} / 邻居重算）都带坐标，从
- * {@link PhaseExtras} 读。
+ * {@link FillingExtras} 读。
  * <ul>
  *   <li>输出（{@code getSignal}）：镜像原版红石线（DOWN 不输出），被宿主覆盖的面不输出。</li>
- *   <li>接收：相邻红石线/红石相宿主按"线规则"直读功率（-1 衰减），其他信号源经
+ *   <li>接收：相邻红石线/红石填充宿主按"线规则"直读功率（-1 衰减），其他信号源经
  *       {@code level.getSignal} 指向暴露面时供电；邻居变化 → 立即重算。</li>
- *   <li>破坏保留：破坏含红石相的宿主 → 掉宿主战利品；红石线能存活时留在原格，否则掉红石粉。</li>
+ *   <li>破坏保留：破坏含红石填充的宿主 → 掉宿主战利品；红石线能存活时留在原格，否则掉红石粉。</li>
  * </ul>
- * <b>0.2.7</b>：写表后的邻居通知统一由 {@code PhaseNotifications} 按"原版一次 setBlock"口径发出
+ * <b>0.2.7</b>：写表后的邻居通知统一由 {@code FillingNotifications} 按"原版一次 setBlock"口径发出
  * （放置 = {@code onPlace} + 形状；功率变化 = 形状 + 本格与 6 邻居；拆除 = 移除路径），
  * 本类不再自己调 {@code updateNeighborsAt}。
  */
@@ -51,15 +51,15 @@ public final class RedstoneBlocks {
     // 查询
     // ------------------------------------------------------------------
 
-    /** {@return 该格是否含红石相} */
+    /** {@return 该格是否含红石填充} */
     public static boolean hasRedstone(BlockGetter level, BlockPos pos) {
-        return PhaseExtra.isRedstone(PhaseExtras.get(level, pos));
+        return FillingExtra.isRedstone(FillingExtras.get(level, pos));
     }
 
-    /** {@return 红石相功率 0–15；非红石相返回 0} */
+    /** {@return 红石填充功率 0–15；非红石填充返回 0} */
     public static int getPower(BlockGetter level, BlockPos pos) {
-        int extra = PhaseExtras.get(level, pos);
-        return PhaseExtra.isRedstone(extra) ? PhaseExtra.power(extra) : 0;
+        int extra = FillingExtras.get(level, pos);
+        return FillingExtra.isRedstone(extra) ? FillingExtra.power(extra) : 0;
     }
 
     /** {@return 该状态是否是原版红石线} */
@@ -72,10 +72,10 @@ public final class RedstoneBlocks {
     }
 
     /**
-     * {@return 宿主在该方向是否露出红石相}
+     * {@return 宿主在该方向是否露出红石填充}
      * <p>
-     * 用宿主轮廓（{@code filling=none} 的兄弟状态）判断"面是否被固相挡住"；
-     * 红石相本身不加碰撞，所以不能直接用含相状态的碰撞形状。
+     * 用宿主轮廓（{@code filling=none} 的兄弟状态）判断"面是否被固体填充挡住"；
+     * 红石填充本身不加碰撞，所以不能直接用含填充状态的碰撞形状。
      */
     public static boolean exposed(BlockState state, Direction direction) {
         VoxelShape host = hostOutline(state);
@@ -84,7 +84,7 @@ public final class RedstoneBlocks {
 
     /** {@return 宿主轮廓（{@code filling=none} 的兄弟状态）} */
     public static VoxelShape hostOutline(BlockState state) {
-        BlockState host = PhaseHelper.withPhase(state, Phase.NONE);
+        BlockState host = FillingHelper.withFilling(state, Filling.NONE);
         VoxelShape shape = host.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
         if (shape == null || shape.isEmpty()) {
             VoxelShape visual = host.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
@@ -117,7 +117,7 @@ public final class RedstoneBlocks {
     }
 
     public static int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
-        // 红石线是弱信号源；含红石相的宿主同型。
+        // 红石线是弱信号源；含红石填充的宿主同型。
         return 0;
     }
 
@@ -129,7 +129,7 @@ public final class RedstoneBlocks {
      * 邻居变化 → 立即重算本格功率。
      * <p>
      * 与原版 {@code DefaultRedstoneWireEvaluator.updatePowerStrength} 同一手法：
-     * 只有功率真的变了才写回；写回的通知（形状 + 本格与 6 邻居）由 {@code PhaseExtras.set}
+     * 只有功率真的变了才写回；写回的通知（形状 + 本格与 6 邻居）由 {@code FillingExtras.set}
      * 的统一出口发出，于是递归自然终止。（原版的 {@code setBlock(..., 2)} 之后也是同样的
      * 6 邻居扇出，所以这里不需要额外调用。）
      */
@@ -141,15 +141,15 @@ public final class RedstoneBlocks {
 
     /** 立即结算：返回功率是否变化过。 */
     public static boolean updatePower(ServerLevel level, BlockPos pos, BlockState state) {
-        int extra = PhaseExtras.get(level, pos);
-        if (!PhaseExtra.isRedstone(extra)) {
+        int extra = FillingExtras.get(level, pos);
+        if (!FillingExtra.isRedstone(extra)) {
             return false;
         }
         int newPower = computeTargetPower(level, pos, state);
-        if (newPower == PhaseExtra.power(extra)) {
+        if (newPower == FillingExtra.power(extra)) {
             return false;
         }
-        PhaseExtras.set(level, pos, PhaseExtra.withPower(extra, newPower));
+        FillingExtras.set(level, pos, FillingExtra.withPower(extra, newPower));
         return true;
     }
 
@@ -169,7 +169,7 @@ public final class RedstoneBlocks {
             if (isWire(neighbour)) {
                 // 线→线直读，-1 衰减（原版规则）。
                 power = Math.max(power, neighbour.getValue(BlockStateProperties.POWER) - 1);
-            } else if (PhaseExtra.isRedstone(PhaseExtras.get(level, neighbourPos))) {
+            } else if (FillingExtra.isRedstone(FillingExtras.get(level, neighbourPos))) {
                 power = Math.max(power, getPower(level, neighbourPos) - 1);
             } else {
                 // 原版电源/元件指向暴露面时供电。
@@ -184,27 +184,27 @@ public final class RedstoneBlocks {
     // ------------------------------------------------------------------
 
     /**
-     * 把该格写成含红石相的宿主（**新放置**路径：红石粉点相容宿主）。
+     * 把该格写成含红石填充的宿主（**新放置**路径：红石粉点相容宿主）。
      * <p>
      * 方块本身不变，只写旁路条目；初始功率一律为 0——与"单独放置一根红石粉"一致，
      * 落地后立即按邻居重算出真实功率（原版 {@code onPlace → updatePowerStrength}）。
-     * 写入条目时宿主状态剥掉材料填充相与含水标志（0.2.3 清含水：一格只表达一个被含相，
-     * 熔岩相被红石粉覆盖时清回 none，含水宿主上的水一并清掉）。
+     * 写入条目时宿主状态剥掉材料填充相与含水标志（0.2.3 清含水：一格只表达一个被含的填充，
+     * 熔岩填充被红石粉覆盖时清回 none，含水宿主上的水一并清掉）。
      * <p>
      * 对比：**吸收**路径（把相容宿主放进红石线格）初始功率沿用原线
      * （{@code BlockItemMixin} / {@code FallingBlockIntoWireMixin}）。
      */
-    public static boolean setRedstonePhase(LevelAccessor level, BlockPos pos, BlockState state) {
-        if (!PhaseHelper.hasPhaseProperty(state)) {
+    public static boolean setRedstoneFilling(LevelAccessor level, BlockPos pos, BlockState state) {
+        if (!FillingHelper.hasFillingProperty(state)) {
             return false;
         }
-        BlockState stripped = PhaseHelper.withoutFillingAndWater(state);
+        BlockState stripped = FillingHelper.withoutFillingAndWater(state);
         if (stripped != state) {
             level.setBlock(pos, stripped, Block.UPDATE_ALL);
         }
         // 方块状态没变时 onPlace 不会触发：这次写表本身就是"放置"，统一出口会发原版
         // setBlock(..., 11) 的两条通道；随后那次 updatePower 各自成一次写入。
-        PhaseExtras.set(level, pos, PhaseExtra.redstone(0));
+        FillingExtras.set(level, pos, FillingExtra.redstone(0));
         if (level instanceof ServerLevel serverLevel) {
             updatePower(serverLevel, pos, serverLevel.getBlockState(pos));
         }
@@ -215,18 +215,31 @@ public final class RedstoneBlocks {
      * 吸收红石线：初始功率沿用原线（{@code power}），随后立即按邻居重算。
      * <p>
      * 落位的宿主状态若带含水标志（如带水下落的相容宿主落进线格），先剥掉水（清含水）——
-     * 条目本身就是一个被含相，水不能同时留在格内。
+     * 条目本身就是一个被含的填充，水不能同时留在格内。
      * <p>
      * 这条路径发生在"宿主刚被写进线格"之后：那次 {@code setBlock} 已经发过邻居变化与形状更新，
-     * 所以条目写入只发元件/红石相特有的部分（这里红石相没有额外通道，功率重算独立成一次写入）。
+     * 所以条目写入只发元件/红石填充特有的部分（这里红石填充没有额外通道，功率重算独立成一次写入）。
      */
-    public static void setRedstonePhase(LevelAccessor level, BlockPos pos, int power) {
+    public static boolean setRedstoneFillingExact(LevelAccessor level, BlockPos pos, BlockState state, int power) {
+        if (!FillingHelper.hasFillingProperty(state)) {
+            return false;
+        }
+        BlockState stripped = FillingHelper.withoutFillingAndWater(state);
+        if (stripped != state) {
+            // 先让这次 setBlock 走完 onPlace 的常规重算，再把精确功率写回覆盖它。
+            level.setBlock(pos, stripped, Block.UPDATE_ALL);
+        }
+        FillingExtras.set(level, pos, FillingExtra.redstone(power), FillingExtras.Notify.NONE);
+        return true;
+    }
+
+    public static void setRedstoneFilling(LevelAccessor level, BlockPos pos, int power) {
         BlockState state = level.getBlockState(pos);
         if (state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
             && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)) {
             level.setBlock(pos, state.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false), Block.UPDATE_ALL);
         }
-        PhaseExtras.set(level, pos, PhaseExtra.redstone(power), PhaseExtras.Notify.INSIDE_BLOCK_WRITE);
+        FillingExtras.set(level, pos, FillingExtra.redstone(power), FillingExtras.Notify.INSIDE_BLOCK_WRITE);
         if (level instanceof ServerLevel serverLevel) {
             updatePower(serverLevel, pos, serverLevel.getBlockState(pos));
         }
@@ -238,13 +251,13 @@ public final class RedstoneBlocks {
     }
 
     /**
-     * 直接挖红石相（D8）：掉红石粉、相清空、宿主保留。
+     * 直接挖红石填充（D8）：掉红石粉、填充清空、宿主保留。
      * <p>
      * 与元件同口径：创造模式不掉落（原版 {@code destroyBlock} 里 {@code preventsBlockDrops()} 直接返回）；
      * 红石粉没有"需要正确工具"约束（原版 {@code redstone_wire} 掉落恒可用）。
      */
-    public static void mineRedstonePhase(ServerLevel level, BlockPos pos, BlockState state, Player player) {
-        PhaseExtras.set(level, pos, PhaseExtra.EMPTY);
+    public static void mineRedstoneFilling(ServerLevel level, BlockPos pos, BlockState state, Player player) {
+        FillingExtras.set(level, pos, FillingExtra.EMPTY);
         //? if 1.19.4 || 1.20.1 || 1.21.1 {
         /*if (player != null && player.isCreative()) {
             return;

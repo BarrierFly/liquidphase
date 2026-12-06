@@ -3,23 +3,23 @@ package org.liquidphase.element;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingHelper;
 
 /**
- * 元件/红石/材料相的渲染选择（纯逻辑，服务端也安全：不引用任何客户端类）。
+ * 元件/红石/材料填充的渲染选择（纯逻辑，服务端也安全：不引用任何客户端类）。
  * <p>
  * 动态模型在区块构建期按坐标查旁路表与状态，选出要发射的子模型 id 与旋转角：
  * <ul>
- *   <li>红石：{@code liquidphase:block/redstone_phase_<power>}（16 档颜色），不旋转、不抬升；</li>
+ *   <li>红石：{@code liquidphase:block/redstone_filling_<power>}（16 档颜色），不旋转、不抬升；</li>
  *   <li>中继器：{@code liquidphase:block/element_repeater_<n>tick[_on][_locked]}；
  *       子模型只含杆与红条，按 1/16 像素分列，运行时逐列贴到宿主顶面；</li>
  *   <li>比较器：{@code liquidphase:block/element_comparator[_on][_subtract]}，同上；</li>
  *   <li>侦测器：{@code liquidphase:block/element_observer[_<facing>][_on]}；16×16 正常比例、
  *       固定在方块内（不抬升），只含侦测面五官与输出面输出口两个平面。
  *       **六个朝向各自预烘焙**，运行期不旋转（单面平面转向后容易被区块网格按旧朝向剔除）。</li>
- *   <li>材料相（0.2.5 起）：{@code liquidphase:block/phase_<obsidian|ice|frosted_0..3>}
+ *   <li>材料填充（0.2.5 起）：{@code liquidphase:block/filling_<obsidian|ice|frosted_0..3>}
  *       ——内缩 0.25px 的覆盖立方体。它不再写进 blockstate，而是由动态模型发射：
  *       这样每个 quad 可以**各自**按材质透明度选渲染图层，宿主几何保持原图层。</li>
  * </ul>
@@ -27,49 +27,49 @@ import org.liquidphase.phase.PhaseHelper;
  */
 public final class ElementRenderSupport {
 
-    /** 材料相覆盖层的内缩量（方块空间）：0.25px。 */
+    /** 材料填充覆盖层的内缩量（方块空间）：0.25px。 */
     public static final double OVERLAY_INSET = 0.25 / 16.0;
     private ElementRenderSupport() {
     }
 
     /** {@return 需要动态几何的条目} */
     public static boolean hasGeometry(int extra) {
-        return PhaseExtra.isRedstone(extra) || PhaseExtra.isElement(extra);
+        return FillingExtra.isRedstone(extra) || FillingExtra.isElement(extra);
     }
 
-    /** {@return 该状态是否要在动态模型里画材料相覆盖层（黑曜石/冰/霜冰）} */
+    /** {@return 该状态是否要在动态模型里画材料填充覆盖层（黑曜石/冰/霜冰）} */
     public static boolean hasMaterialOverlay(BlockState state) {
-        if (state == null || !state.hasProperty(PhaseHelper.FILLING)) {
+        if (state == null || !state.hasProperty(FillingHelper.FILLING)) {
             return false;
         }
-        Phase phase = state.getValue(PhaseHelper.FILLING);
-        return phase == Phase.OBSIDIAN || phase.isFrozen();
+        Filling filling = state.getValue(FillingHelper.FILLING);
+        return filling == Filling.OBSIDIAN || filling.isFrozen();
     }
 
-    /** {@return 材料相覆盖层的子模型 id；无材料相返回 null} */
+    /** {@return 材料填充覆盖层的子模型 id；无材料填充返回 null} */
     public static String overlayModelId(BlockState state) {
         if (!hasMaterialOverlay(state)) {
             return null;
         }
-        Phase phase = state.getValue(PhaseHelper.FILLING);
-        return "liquidphase:block/phase_" + phase.getSerializedName();
+        Filling filling = state.getValue(FillingHelper.FILLING);
+        return "liquidphase:block/filling_" + filling.getSerializedName();
     }
 
     /**
-     * {@return 该材料相覆盖层应该用的渲染图层}
+     * {@return 该材料填充覆盖层应该用的渲染图层}
      * <p>
      * 冰/霜冰的原版贴图是**半透明**的（{@code ice.png} 整图 alpha=190，我实测过），
      * 必须走 {@code TRANSLUCENT}；黑曜石是不透明贴图，走 {@code CUTOUT} 保持与其它
      * cutout 面一致（也避免不透明面被丢进排序层）。0.2.5 起这是逐 quad 选择的，
-     * 所以同一格里的"不透明宿主 + 半透明相"能各自正确显示。
+     * 所以同一格里的"不透明宿主 + 半透明填充"能各自正确显示。
      */
     public static OverlayLayer overlayLayer(BlockState state) {
-        Phase phase = state == null || !state.hasProperty(PhaseHelper.FILLING)
-            ? Phase.NONE : state.getValue(PhaseHelper.FILLING);
-        return phase.isFrozen() ? OverlayLayer.TRANSLUCENT : OverlayLayer.CUTOUT;
+        Filling filling = state == null || !state.hasProperty(FillingHelper.FILLING)
+            ? Filling.NONE : state.getValue(FillingHelper.FILLING);
+        return filling.isFrozen() ? OverlayLayer.TRANSLUCENT : OverlayLayer.CUTOUT;
     }
 
-    /** 材料相覆盖层可选的渲染图层（与版本无关的极小枚举，避免纯逻辑类引用客户端类型）。 */
+    /** 材料填充覆盖层可选的渲染图层（与版本无关的极小枚举，避免纯逻辑类引用客户端类型）。 */
     public enum OverlayLayer {
         CUTOUT,
         TRANSLUCENT
@@ -77,24 +77,24 @@ public final class ElementRenderSupport {
 
     /** {@return 该条目是否按"每个 1/16 像素列各自贴到宿主顶面"处理（中继器/比较器）} */
     public static boolean terrainLift(int extra) {
-        PhaseExtra.Kind kind = PhaseExtra.kind(extra);
-        return kind == PhaseExtra.Kind.REPEATER || kind == PhaseExtra.Kind.COMPARATOR;
+        FillingExtra.Kind kind = FillingExtra.kind(extra);
+        return kind == FillingExtra.Kind.REPEATER || kind == FillingExtra.Kind.COMPARATOR;
     }
 
     /** {@return 子模型 id（{@code namespace:path}，不带 {@code .json}）} */
     public static String subModelId(int extra) {
-        PhaseExtra.Kind kind = PhaseExtra.kind(extra);
+        FillingExtra.Kind kind = FillingExtra.kind(extra);
         return switch (kind) {
-            case REDSTONE -> "liquidphase:block/redstone_phase_" + PhaseExtra.power(extra);
-            case REPEATER -> "liquidphase:block/element_repeater_" + (PhaseExtra.delay(extra) + 1) + "tick"
-                + (PhaseExtra.powered(extra) ? "_on" : "")
-                + (PhaseExtra.locked(extra) ? "_locked" : "");
+            case REDSTONE -> "liquidphase:block/redstone_filling_" + FillingExtra.power(extra);
+            case REPEATER -> "liquidphase:block/element_repeater_" + (FillingExtra.delay(extra) + 1) + "tick"
+                + (FillingExtra.powered(extra) ? "_on" : "")
+                + (FillingExtra.locked(extra) ? "_locked" : "");
             case COMPARATOR -> "liquidphase:block/element_comparator"
-                + (PhaseExtra.powered(extra) ? "_on" : "")
-                + (PhaseExtra.subtractMode(extra) ? "_subtract" : "");
+                + (FillingExtra.powered(extra) ? "_on" : "")
+                + (FillingExtra.subtractMode(extra) ? "_subtract" : "");
             case OBSERVER -> "liquidphase:block/element_observer"
-                + (PhaseExtra.facing(extra) == Direction.NORTH ? "" : "_" + PhaseExtra.facing(extra).getName())
-                + (PhaseExtra.powered(extra) ? "_on" : "");
+                + (FillingExtra.facing(extra) == Direction.NORTH ? "" : "_" + FillingExtra.facing(extra).getName())
+                + (FillingExtra.powered(extra) ? "_on" : "");
             default -> "liquidphase:block/dynamic";
         };
     }
@@ -116,7 +116,7 @@ public final class ElementRenderSupport {
      * 侦测器按朝向预烘焙，不走这条旋转。
      */
     public static float yawDegrees(int extra) {
-        Direction facing = PhaseExtra.facing(extra);
+        Direction facing = FillingExtra.facing(extra);
         return switch (facing) {
             case SOUTH -> 0.0F;
             case NORTH -> 180.0F;
@@ -156,13 +156,13 @@ public final class ElementRenderSupport {
 
     /** 便捷：按存储取条目（异常/无存储返回 0）。 */
     public static int extraAt(BlockState state, net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos) {
-        if (!state.hasProperty(org.liquidphase.phase.PhaseHelper.FILLING)) {
-            return PhaseExtra.EMPTY;
+        if (!state.hasProperty(org.liquidphase.filling.FillingHelper.FILLING)) {
+            return FillingExtra.EMPTY;
         }
-        return org.liquidphase.phase.PhaseExtras.get(level, pos);
+        return org.liquidphase.filling.FillingExtras.get(level, pos);
     }
 
-    /** 供渲染缓存键使用：宿主形状 + 条目 + 材料相 → 稳定键。 */
+    /** 供渲染缓存键使用：宿主形状 + 条目 + 材料填充 → 稳定键。 */
     public record GeometryKey(int extra, long pos, int shapeIdentity, String overlay) {
     }
 }

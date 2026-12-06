@@ -1,0 +1,13 @@
+{
+  "values": [
+    { "id": "liquidphase:obsidian", "required": false },
+    { "id": "liquidphase:ice", "required": false },
+    { "id": "liquidphase:frosted_ice", "required": false },
+    { "id": "liquidphase:redstone", "required": false },
+    { "id": "liquidphase:repeater", "required": false },
+    { "id": "liquidphase:comparator", "required": false },
+    { "id": "liquidphase:observer", "required": false },
+    "minecraft:water",
+    "minecraft:lava"
+  ]
+}

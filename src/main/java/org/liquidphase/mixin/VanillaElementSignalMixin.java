@@ -7,8 +7,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.RepeaterBlock;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,7 +24,7 @@ public abstract class VanillaElementSignalMixin {
                                              CallbackInfoReturnable<Integer> cir) {
         boolean diodesOnly = (Object) this instanceof RepeaterBlock;
         // 原版首参是被读取的源格；旁路条目就在源格本身。
-        if (!PhaseExtra.isEmpty(PhaseExtras.get(level, pos))) {
+        if (!FillingExtra.isEmpty(FillingExtras.get(level, pos))) {
             // controlInput 的 pos 是读取方（元件宿主）格，这里从源格回退一格。
             BlockPos reader = pos.relative(side.getOpposite());
             cir.setReturnValue(liquidphase$controlInput(level, reader, side, diodesOnly));
@@ -47,7 +47,7 @@ public interface VanillaElementSignalMixin {
                                           CallbackInfoReturnable<Integer> cir) {
         BlockGetter level = (BlockGetter) (Object) this;
         // 原版首参是被读取的源格；旁路条目就在源格本身。
-        if (PhaseExtra.isEmpty(PhaseExtras.get(level, pos))) {
+        if (FillingExtra.isEmpty(FillingExtras.get(level, pos))) {
             return;
         }
         // controlInput 的 pos 是读取方（元件宿主）格，这里从源格回退一格。

@@ -7,8 +7,8 @@ import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import org.liquidphase.element.ElementBlocks;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,7 +34,7 @@ public abstract class NaturalSpawnerElementMixin {
     private static void liquidphase$noSpawnInsideElements(BlockGetter level, BlockPos pos, BlockState state,
                                                           FluidState fluidState, EntityType<?> entityType,
                                                           CallbackInfoReturnable<Boolean> cir) {
-        if (PhaseExtra.isElement(PhaseExtras.get(level, pos))) {
+        if (FillingExtra.isElement(FillingExtras.get(level, pos))) {
             // 原版元件方块是 isSignalSource() → 该格禁止刷怪；同一结论映射到元件所在格。
             cir.setReturnValue(false);
         }

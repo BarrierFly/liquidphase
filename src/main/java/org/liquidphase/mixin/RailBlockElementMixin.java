@@ -6,8 +6,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.RailState;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -74,8 +74,8 @@ public abstract class RailBlockElementMixin {
             if (level.getBlockState(neighbour).getBlock() != changedBlock) {
                 continue;
             }
-            int extra = PhaseExtras.get(level, neighbour);
-            if (PhaseExtra.isElement(extra)) {
+            int extra = FillingExtras.get(level, neighbour);
+            if (FillingExtra.isElement(extra)) {
                 return true;
             }
         }

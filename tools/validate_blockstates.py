@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""按原版 multipart 解析语义校验相覆盖 blockstate。
+"""按原版 multipart 解析语义校验填充覆盖 blockstate。
 
 原版规则（`KeyValueCondition` / `CombinedCondition`，1.19.4–26.3 一致）：
 - `when` 是 object：键 = 属性名，值 = `a|b|c`（`|` 是同一属性的 OR，`!x` 取反）；
@@ -7,7 +7,7 @@
 - 跨属性组合必须显式写成 `{"AND": [...]}` / `{"OR": [...]}`，且一个 object 里
   **不能**同时出现 AND/OR 与属性键。
 
-所以 `phase: "(obsidian)&(none|lava)"` 这类拼接会被当成单个取值去查，
+所以 `filling: "(obsidian)&(none|lava)"` 这类拼接会被当成单个取值去查，
 抛 `Unknown value`，**整份 blockstate 加载失败** → 该方块所有状态变 missing model。
 0.1.5/0.1.6 的"可含水方块全变错误模型"就是这个原因（0.1.7 修复）。
 
@@ -24,11 +24,11 @@ import re
 import sys
 import zipfile
 
-PHASE_VALUES = frozenset(
+FILLING_VALUES = frozenset(
     ['none', 'lava', 'obsidian', 'ice', 'frosted_0', 'frosted_1', 'frosted_2', 'frosted_3'])
-# 相属性名 0.1.15 起从 `phase` 改成 `filling`（Phase.FILLING 的序列化名）。
-# 两个名字都认：旧产物/旧文档给出的 jar 仍可能带 `phase` 条件，校验时同样按相取值域判定。
-FILLING_KEYS = ('filling', 'phase')
+# 填充属性名 0.1.15 起从 `filling` 改成 `filling`（Filling.FILLING 的序列化名）。
+# 两个名字都认：旧产物/旧文档给出的 jar 仍可能带 `filling` 条件，校验时同样按填充取值域判定。
+FILLING_KEYS = ('filling',)
 VERSIONS = ['1.19.4', '1.20.1', '1.21.1', '1.21.10', '1.21.11', '26.3']
 BLOCKSTATE_PREFIX = 'assets/minecraft/blockstates/'
 
@@ -90,7 +90,7 @@ def check_condition(cond, props, errors, where):
         return
     for key, value in cond.items():
         if key in FILLING_KEYS:
-            valid = PHASE_VALUES
+            valid = FILLING_VALUES
         else:
             valid = props.get(key)
             if valid is None:

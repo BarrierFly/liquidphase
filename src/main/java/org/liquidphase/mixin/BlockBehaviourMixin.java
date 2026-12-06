@@ -7,35 +7,35 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 块级形状兜底（null → phase=none 的兄弟状态）。
+ * 块级形状兜底（null → filling=none 的兄弟状态）。
  * <p>
- * 不少宿主把形状表按"构造时的全部状态"建 Map/Function，追加的 phase 状态查不到会返回
- * null；{@code Cache} 构造时会 NPE。这里在块级把 null 兜回 {@code phase=none} 的兄弟状态。
+ * 不少宿主把形状表按"构造时的全部状态"建 Map/Function，追加的 filling 状态查不到会返回
+ * null；{@code Cache} 构造时会 NPE。这里在块级把 null 兜回 {@code filling=none} 的兄弟状态。
  * 兜底必须留在块级：{@code Cache.<init>} 直接调块级 {@code getCollisionShape}，状态级钩子管不到它。
  * <p>
- * 固相"两相组合碰撞"（决策点 D7，0.1.22 起为 宿主碰撞 ∪ 整格）**不在**这里：块级注入会被
+ * 固体填充"两种填充组合碰撞"（决策点 D7，0.1.22 起为 宿主碰撞 ∪ 整格）**不在**这里：块级注入会被
  * 自己覆写 {@code getCollisionShape} 的宿主（栅栏/玻璃板/铁栏杆、墙、墙悬挂告示牌、脚手架、
  * sculk_shrieker、big_dripleaf）整个遮蔽。它已移到状态级 {@code ShapeFallbackMixin}（见
- * docs/host-coverage-audit.md §4.4），对全部宿主一致生效。红石相两种注入都不参与：它用宿主原有形状。
+ * docs/host-coverage-audit.md §4.4），对全部宿主一致生效。红石填充两种注入都不参与：它用宿主原有形状。
  */
 @Mixin(BlockBehaviour.class)
 public abstract class BlockBehaviourMixin {
 
-    /** 需要形状兜底的状态：带相且不是 none（红石相也在内，形状表同样可能查不到）。 */
+    /** 需要形状兜底的状态：带填充且不是 none（红石填充也在内，形状表同样可能查不到）。 */
     private static boolean liquidphase$needsFallback(BlockState state) {
-        return state.hasProperty(PhaseHelper.FILLING) && state.getValue(PhaseHelper.FILLING) != Phase.NONE;
+        return state.hasProperty(FillingHelper.FILLING) && state.getValue(FillingHelper.FILLING) != Filling.NONE;
     }
 
     private static BlockState liquidphase$sibling(BlockState state) {
-        return state.hasProperty(PhaseHelper.FILLING) ? state.setValue(PhaseHelper.FILLING, Phase.NONE) : state;
+        return state.hasProperty(FillingHelper.FILLING) ? state.setValue(FillingHelper.FILLING, Filling.NONE) : state;
     }
 
     @Inject(method = "getCollisionShape", at = @At("RETURN"), cancellable = true)

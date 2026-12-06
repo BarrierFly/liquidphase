@@ -7,8 +7,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.world.level.block.state.BlockState;
 import org.liquidphase.LiquidPhaseConfig;
-import org.liquidphase.phase.PhaseTargeting;
-import org.liquidphase.sync.PhaseSyncState;
+import org.liquidphase.filling.FillingTargeting;
+import org.liquidphase.sync.FillingSyncState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 不这样做的话客户端会按原版节奏把锅"挖"到底再发 STOP，服务端把锅当普通方块砸掉
  * （历史 bug：取水把锅一起破坏），而且中途还会显示碎裂动画。
  * <p>
- * <b>必须确认服务端支持相</b>（{@link PhaseSyncState#serverSupportsPhases()}）：
+ * <b>必须确认服务端支持填充</b>（{@link FillingSyncState#serverSupportsFillings()}）：
  * 连原版服务器时这个分支必须整条不生效，否则客户端发出去的挖掘包会被原版服务端
  * 当成普通挖掘处理（或直接被丢弃），表现为"看到碎裂但什么都没发生"。
  */
@@ -78,13 +78,13 @@ public abstract class ClientLiquidMineMixin {
             return false;
         }
         // 服务端没握手前（单人登录中 / 连原版服务器）一律不接管，避免客户端单方面改行为。
-        if (!PhaseSyncState.serverSupportsPhases()) {
+        if (!FillingSyncState.serverSupportsFillings()) {
             return false;
         }
-        if (!PhaseTargeting.holdingEmptyBucket(this.minecraft.player)) {
+        if (!FillingTargeting.holdingEmptyBucket(this.minecraft.player)) {
             return false;
         }
-        return PhaseTargeting.isLiquidMineTarget(this.minecraft.level, pos);
+        return FillingTargeting.isLiquidMineTarget(this.minecraft.level, pos);
     }
 
     private void liquidphase$sendStart(BlockPos pos, Direction direction) {

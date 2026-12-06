@@ -18,8 +18,8 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.liquidphase.LiquidPhaseConfig;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,9 +29,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * 功能三（规划 §5）：手持"液体物品"（水/熔岩，沿用桶的物品 id）右键 = 像放方块一样放液体
- * （消耗 1 个、不返还空桶；对相容宿主写入相/含水；下界水蒸发照旧）；
+ * （消耗 1 个、不返还空桶；对相容宿主写入填充/含水；下界水蒸发照旧）；
  * 空桶右键装/倒全部拒绝（收取只走左键挖掘）。
- * 功能三关闭时不拦截，回到原版桶 + PhaseCapable 的熔岩相路径。
+ * 功能三关闭时不拦截，回到原版桶 + FillingCapable 的熔岩填充路径。
  * <p>
  * 返回类型分版本：≤1.21.1 的 {@code BucketItem.use} 返回 {@code InteractionResultHolder}，
  * 1.21.10+ 返回 {@code InteractionResult}。≤1.21.1 必须用对应类型——否则
@@ -79,10 +79,10 @@ public abstract class BucketItemUseMixin {
         if (!LiquidPhaseConfig.get().liquidInteraction) {
             return liquidphase$NOT_HANDLED;
         }
-        // 客户端必须等服务端握手确认支持相（连原版服务器时永远为 false）。
+        // 客户端必须等服务端握手确认支持填充（连原版服务器时永远为 false）。
         // 不拦的话客户端会自己把水/熔岩摆下去、扣物品，而服务端什么都没发生——
         // 表现就是"放了又弹回来、物品数量对不上"。
-        if (!org.liquidphase.sync.PhaseSyncState.canMutateWorld(level)) {
+        if (!org.liquidphase.sync.FillingSyncState.canMutateWorld(level)) {
             return liquidphase$NOT_HANDLED;
         }
         if (this.content == Fluids.EMPTY) {
@@ -106,10 +106,10 @@ public abstract class BucketItemUseMixin {
         BlockState hitState = level.getBlockState(hitPos);
         boolean isLava = this.content == Fluids.LAVA;
 
-        // 目标是容器方块 → 写入相/含水（拿液体物品指向可 log 方块，规划 §3.0.2）。
+        // 目标是容器方块 → 写入填充/含水（拿液体物品指向可 log 方块，规划 §3.0.2）。
         if (hitState.getBlock() instanceof LiquidBlockContainer container) {
-            boolean filled = isLava
-                ? PhaseHelper.fillWithPhase(level, hitPos, hitState, Phase.LAVA)
+            boolean filled = org.liquidphase.fluid.FillingFluids.isPlaceableFilling(this.content)
+                ? FillingHelper.fillWithFilling(level, hitPos, hitState, this.content.defaultFluidState())
                 : container.placeLiquid(level, hitPos, hitState, Fluids.WATER.getSource(false));
             if (filled) {
                 playEmptySound(level, placePos(hit, hitState), isLava);
@@ -124,11 +124,14 @@ public abstract class BucketItemUseMixin {
         if (!placeState.isAir() && !placeState.canBeReplaced()) {
             return liquidphase$NOT_HANDLED;
         }
-        if (!isLava && PhaseHelper.waterEvaporates(level, placePos)) {
+        if (!isLava && FillingHelper.waterEvaporates(level, placePos)) {
             // 下界蒸发（对齐原版 emptyContents 的 WATER_EVAPORATES 行为）。
             level.playSound(null, placePos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F);
             consume(player, hand);
             return liquidphase$FILLED_SUCCESS;
+        }
+        if (org.liquidphase.fluid.FillingFluids.isFilling(this.content)) {
+            return liquidphase$NOT_HANDLED;
         }
         level.setBlock(placePos, this.content.defaultFluidState().createLegacyBlock(), Block.UPDATE_ALL);
         playEmptySound(level, placePos, isLava);

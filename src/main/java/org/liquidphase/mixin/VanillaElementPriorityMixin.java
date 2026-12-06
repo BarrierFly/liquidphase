@@ -6,8 +6,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,10 +27,10 @@ public abstract class VanillaElementPriorityMixin {
                                               CallbackInfoReturnable<Boolean> cir) {
         Direction front = state.getValue(HorizontalDirectionalBlock.FACING).getOpposite();
         BlockPos frontPos = pos.relative(front);
-        int frontExtra = PhaseExtras.get(level, frontPos);
-        PhaseExtra.Kind kind = PhaseExtra.kind(frontExtra);
-        if ((kind == PhaseExtra.Kind.REPEATER || kind == PhaseExtra.Kind.COMPARATOR)
-            && PhaseExtra.facing(frontExtra) != front) {
+        int frontExtra = FillingExtras.get(level, frontPos);
+        FillingExtra.Kind kind = FillingExtra.kind(frontExtra);
+        if ((kind == FillingExtra.Kind.REPEATER || kind == FillingExtra.Kind.COMPARATOR)
+            && FillingExtra.facing(frontExtra) != front) {
             cir.setReturnValue(true);
         }
     }

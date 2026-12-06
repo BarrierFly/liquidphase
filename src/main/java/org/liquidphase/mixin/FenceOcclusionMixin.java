@@ -4,8 +4,8 @@ import java.util.function.Function;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,8 +27,8 @@ public abstract class FenceOcclusionMixin {
 
     @Inject(method = "getOcclusionShape", at = @At("HEAD"), cancellable = true)
     private void liquidphase$getOcclusionShape(BlockState state, CallbackInfoReturnable<VoxelShape> cir) {
-        if (PhaseHelper.getPhase(state) != Phase.NONE) {
-            cir.setReturnValue(this.occlusionShapes.apply(state.setValue(PhaseHelper.FILLING, Phase.NONE)));
+        if (FillingHelper.getFilling(state) != Filling.NONE) {
+            cir.setReturnValue(this.occlusionShapes.apply(state.setValue(FillingHelper.FILLING, Filling.NONE)));
         }
     }
     //?}

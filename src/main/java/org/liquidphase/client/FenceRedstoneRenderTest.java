@@ -34,21 +34,21 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.liquidphase.LiquidPhase;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
+import org.liquidphase.filling.FillingHelper;
 import org.liquidphase.redstone.RedstoneBlocks;
 
 /**
- * 客户端渲染回归：含红石相的**栅栏**必须真的画得出来。
+ * 客户端渲染回归：含红石填充的**栅栏**必须真的画得出来。
  * <p>
  * 栅栏是"形状表型宿主"（{@code FenceBlock} 自建 occlusion 形状表，1.21.10+ 由
- * {@code getOcclusionShape} 手工缓存），含相时最容易渲染不出来；这里用**真实客户端**
+ * {@code getOcclusionShape} 手工缓存），含填充时最容易渲染不出来；这里用**真实客户端**
  * 把它钉住，而不是只看 jar 里的 blockstate JSON。
  * <p>
  * 断言（任一条失败即让 run 失败并逐条打印 FAIL 行）：
  * <ol>
- *   <li>客户端烘焙模型里**既有宿主 quad、也有** {@code redstone_phase_*} 外壳 quad
+ *   <li>客户端烘焙模型里**既有宿主 quad、也有** {@code redstone_filling_*} 外壳 quad
  *       （外壳没丢，宿主也没被外壳顶掉）；方案 C 下外壳由动态模型在带坐标的
  *       {@code emitQuads} 里按旁路表发射，所以这里走 FRAPI 的发射结果而不是静态 part</li>
  *   <li>宿主状态的区块图层不是 {@code SOLID}（外壳是透明底贴图，SOLID 会丢弃透明像素）</li>
@@ -66,7 +66,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  */
 public final class FenceRedstoneRenderTest implements FabricClientGameTest {
 
-    /** 含相栅栏的格数（每格功率递减 1）。 */
+    /** 含填充栅栏的格数（每格功率递减 1）。 */
     private static final int FENCE_COUNT = 6;
     /** 外壳几何允许的越界量（方块空间）：生成器按 0.01px 外扩。 */
     private static final double SHELL_SLACK = 0.02;
@@ -102,7 +102,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             }
             context.waitTicks(9);
 
-            for (String line : sp.getServer().computeOnServer(server -> readBackPhases(server, bright))) {
+            for (String line : sp.getServer().computeOnServer(server -> readBackFillings(server, bright))) {
                 LiquidPhase.LOGGER.info("[gametest] {}", line);
             }
 
@@ -159,23 +159,23 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             // 下半楼梯上的中继器：杆/红条横跨台阶，用于人工复核逐像素落差。
             shot(context, sp, bright.offset(36, 0, 23), 2.2, 1.4, 3.0, 0.5, 0.8, 0.5,
                 "element_stair");
-            // 透明度分离：冰（半透明相）落在下半砖上、黑曜石（不透明相）落在玻璃板上。
+            // 透明度分离：冰（半透明填充）落在下半砖上、黑曜石（不透明填充）落在玻璃板上。
             shot(context, sp, bright.offset(36, 0, 30), 2.0, 1.4, 2.6, 0.5, 0.6, 1.0,
                 "overlay_translucency");
 
             if (!failures.isEmpty()) {
-                throw new AssertionError("fence redstone phase rendering broken:\n  "
+                throw new AssertionError("fence redstone filling rendering broken:\n  "
                         + String.join("\n  ", failures));
             }
-            LiquidPhase.LOGGER.info("[gametest] fence redstone phase renders: host + shell quads, non-SOLID "
+            LiquidPhase.LOGGER.info("[gametest] fence redstone filling renders: host + shell quads, non-SOLID "
                     + "layer, shell inside block bounds");
         }
     }
 
     /**
-     * 场景：地板 + 一列含相栅栏 + 紧邻的一列红石线。
+     * 场景：地板 + 一列含填充栅栏 + 紧邻的一列红石线。
      *
-     * @param wire true 时栅栏先写红石相（旁路表，0 档），再由真实红石线算出功率（走完整生成链路）；
+     * @param wire true 时栅栏先写红石填充（旁路表，0 档），再由真实红石线算出功率（走完整生成链路）；
      *             false 时不放线，栅栏停在 0 档（外壳为暗红，用作对比截图）
      */
     private static void buildScene(MinecraftServer server, BlockPos origin, boolean wire) {
@@ -191,10 +191,10 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         for (int i = 0; i < FENCE_COUNT; i++) {
             BlockPos pos = origin.offset(0, 0, 2 + i);
             level.setBlockAndUpdate(pos, Blocks.OAK_FENCE.defaultBlockState());
-            // 方案 C：红石相写旁路表（服务端权威），不动方块状态。
-            RedstoneBlocks.setRedstonePhase(level, pos, 0);
+            // 方案 C：红石填充写旁路表（服务端权威），不动方块状态。
+            RedstoneBlocks.setRedstoneFilling(level, pos, 0);
         }
-        // 对照组：同一列后面放两段无相栅栏
+        // 对照组：同一列后面放两段无填充栅栏
         for (int i = 0; i < 2; i++) {
             level.setBlockAndUpdate(origin.offset(0, 0, 2 + FENCE_COUNT + i),
                     Blocks.OAK_FENCE.defaultBlockState());
@@ -208,15 +208,15 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         }
     }
 
-    private static List<String> readBackPhases(MinecraftServer server, BlockPos origin) {
+    private static List<String> readBackFillings(MinecraftServer server, BlockPos origin) {
         ServerLevel level = server.getLevel(Level.OVERWORLD);
         List<String> out = new ArrayList<>();
         for (int i = 0; i < FENCE_COUNT + 2; i++) {
             BlockPos pos = origin.offset(0, 0, 2 + i);
             BlockState state = level.getBlockState(pos);
             out.add("z=%d block=%s filling=%s extra=%s".formatted(
-                    2 + i, BuiltInRegistries.BLOCK.getKey(state.getBlock()), PhaseHelper.getPhase(state),
-                    PhaseExtra.describe(PhaseExtras.get(level, pos))));
+                    2 + i, BuiltInRegistries.BLOCK.getKey(state.getBlock()), FillingHelper.getFilling(state),
+                    FillingExtra.describe(FillingExtras.get(level, pos))));
         }
         return out;
     }
@@ -236,8 +236,8 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         for (int i = 0; i < FENCE_COUNT + 2; i++) {
             BlockPos pos = origin.offset(0, 0, 2 + i);
             BlockState state = mc.level.getBlockState(pos);
-            int extra = PhaseExtras.get(mc.level, pos);
-            boolean redstone = PhaseExtra.isRedstone(extra);
+            int extra = FillingExtras.get(mc.level, pos);
+            boolean redstone = FillingExtra.isRedstone(extra);
 
             BlockStateModel model = shaper.getBlockModel(state);
             if (model == null) {
@@ -264,7 +264,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 direction -> false);
             mesh.forEachMutable(quad -> {
                 TextureAtlasSprite sprite = spriteFinder.find(quad);
-                if (sprite == null || !sprite.contents().name().toString().contains("redstone_phase_")) {
+                if (sprite == null || !sprite.contents().name().toString().contains("redstone_filling_")) {
                     hostQuads[0]++;
                     return;
                 }
@@ -281,19 +281,19 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
 
             ChunkSectionLayer layer = ItemBlockRenderTypes.getChunkRenderType(state);
             out.add("z=%d extra=%s hostQuads=%d shellQuads=%d layer=%s".formatted(
-                    2 + i, PhaseExtra.describe(extra), hostQuads[0], shellQuads[0], layer));
+                    2 + i, FillingExtra.describe(extra), hostQuads[0], shellQuads[0], layer));
 
             if (!redstone) {
                 continue;   // 无相对照组只打印，不做外壳断言
             }
             if (hostQuads[0] == 0) {
-                out.add("z=%d FAIL host model disappeared under redstone phase".formatted(20 + i));
+                out.add("z=%d FAIL host model disappeared under redstone filling".formatted(20 + i));
             }
             if (shellQuads[0] == 0) {
-                out.add("z=%d FAIL no redstone_phase_* quad (shell invisible)".formatted(20 + i));
+                out.add("z=%d FAIL no redstone_filling_* quad (shell invisible)".formatted(20 + i));
             }
             if (layer == ChunkSectionLayer.SOLID) {
-                out.add("z=%d FAIL phase host still on SOLID layer (transparent shell pixels dropped)"
+                out.add("z=%d FAIL filling host still on SOLID layer (transparent shell pixels dropped)"
                         .formatted(20 + i));
             }
             if (shellQuads[0] > 0 && (bounds[0] < -SHELL_SLACK || bounds[1] < -SHELL_SLACK
@@ -312,10 +312,10 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         if (level == null) {
             return;
         }
-        org.liquidphase.phase.PhaseExtra.Kind[] kinds = {
-            org.liquidphase.phase.PhaseExtra.Kind.REPEATER,
-            org.liquidphase.phase.PhaseExtra.Kind.OBSERVER,
-            org.liquidphase.phase.PhaseExtra.Kind.COMPARATOR,
+        org.liquidphase.filling.FillingExtra.Kind[] kinds = {
+            org.liquidphase.filling.FillingExtra.Kind.REPEATER,
+            org.liquidphase.filling.FillingExtra.Kind.OBSERVER,
+            org.liquidphase.filling.FillingExtra.Kind.COMPARATOR,
         };
         net.minecraft.core.Direction[] facings = {
             net.minecraft.core.Direction.NORTH,
@@ -342,7 +342,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         level.setBlockAndUpdate(stairPos.below(), Blocks.SMOOTH_STONE.defaultBlockState());
         level.setBlockAndUpdate(stairPos, stair);
         org.liquidphase.element.ElementBlocks.place(
-            level, stairPos, stair, org.liquidphase.phase.PhaseExtra.Kind.REPEATER, Direction.EAST);
+            level, stairPos, stair, org.liquidphase.filling.FillingExtra.Kind.REPEATER, Direction.EAST);
         // 中继器输入：facing 侧放红石块，2 tick 后 powered。
         BlockPos repeaterPos = origin.offset(36, 0, 20);
         level.setBlockAndUpdate(repeaterPos.relative(net.minecraft.core.Direction.NORTH),
@@ -356,9 +356,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
     }
 
     /**
-     * 透明度分离场景（0.2.5）：一列两种材料相——冰（半透明贴图 alpha=190）落在不透明的下半砖上，
+     * 透明度分离场景（0.2.5）：一列两种材料填充——冰（半透明贴图 alpha=190）落在不透明的下半砖上，
      * 黑曜石（不透明）落在半透明玻璃板上。覆盖层由动态模型逐 quad 选图层，
-     * 所以"一相有透明度、一相不透明"应当各自正确显示。
+     * 所以"一种填充有透明度、一种填充不透明"应当各自正确显示。
      */
     private static void buildOverlayScene(MinecraftServer server, BlockPos origin) {
         ServerLevel level = server.getLevel(Level.OVERWORLD);
@@ -372,15 +372,15 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             }
         }
         level.setBlockAndUpdate(origin.offset(36, 0, 30),
-            org.liquidphase.phase.PhaseHelper.withPhase(Blocks.SMOOTH_STONE_SLAB.defaultBlockState(),
-                org.liquidphase.phase.Phase.ICE));
+            org.liquidphase.filling.FillingHelper.withFilling(Blocks.SMOOTH_STONE_SLAB.defaultBlockState(),
+                org.liquidphase.filling.Filling.ICE));
         level.setBlockAndUpdate(origin.offset(36, 0, 31),
-            org.liquidphase.phase.PhaseHelper.withPhase(Blocks.GLASS_PANE.defaultBlockState(),
-                org.liquidphase.phase.Phase.OBSIDIAN));
+            org.liquidphase.filling.FillingHelper.withFilling(Blocks.GLASS_PANE.defaultBlockState(),
+                org.liquidphase.filling.Filling.OBSIDIAN));
     }
 
     /**
-     * 断言覆盖层几何真的由动态模型发出，并且按相选对了图层。
+     * 断言覆盖层几何真的由动态模型发出，并且按填充选对了图层。
      * <p>
      * 冰的贴图是半透明的（alpha=190），走 CUTOUT 会被画成不透明死白；黑曜石是不透明贴图，
      * 走 TRANSLUCENT 会被拖进排序层。0.2.4 及以前覆盖层是静态 blockstate part，
@@ -434,7 +434,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 }
             });
             out.add("overlay %s filling=%s quads=%d layers=%s y=[%.4f,%.4f]"
-                .formatted(c[1], state.getValue(org.liquidphase.phase.PhaseHelper.FILLING),
+                .formatted(c[1], state.getValue(org.liquidphase.filling.FillingHelper.FILLING),
                     overlayQuads[0], layers, minY[0], maxY[0]));
             if (overlayQuads[0] == 0) {
                 out.add("overlay %s FAIL no overlay quad emitted".formatted(c[1]));
@@ -459,17 +459,17 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         }
         for (int i = 0; i < 4; i++) {
             BlockPos pos = origin.offset(36, 0, 20 + i);
-            int extra = PhaseExtras.get(level, pos);
+            int extra = FillingExtras.get(level, pos);
             out.add("element z=%d block=%s extra=%s".formatted(
                 20 + i, BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()),
-                PhaseExtra.describe(extra)));
-            if (!PhaseExtra.isElement(extra)) {
+                FillingExtra.describe(extra)));
+            if (!FillingExtra.isElement(extra)) {
                 out.add("element z=%d FAIL no element entry".formatted(20 + i));
             }
-            if (i == 0 && !PhaseExtra.powered(extra)) {
+            if (i == 0 && !FillingExtra.powered(extra)) {
                 out.add("element z=%d FAIL repeater did not turn on (input redstone block)".formatted(20 + i));
             }
-            if (i == 1 && !PhaseExtra.powered(extra)) {
+            if (i == 1 && !FillingExtra.powered(extra)) {
                 out.add("element z=%d FAIL observer did not flip on a facing-neighbour change".formatted(20 + i));
             }
         }
@@ -543,10 +543,10 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 }
                 levels.add((int) Math.round(quadMinY * 16.0));
             });
-            int clientExtra = PhaseExtras.get(mc.level, pos);
+            int clientExtra = FillingExtras.get(mc.level, pos);
             out.add(("element z=%d pos=%s clientExtra=%s hostQuads=%d elementQuads=%d y=[%.4f,%.4f]"
                     + " hostSprites=%s elementSprites=%s hostY=[%.4f,%.4f]")
-                .formatted(20 + i, pos, PhaseExtra.describe(clientExtra), hostQuads[0],
+                .formatted(20 + i, pos, FillingExtra.describe(clientExtra), hostQuads[0],
                     elementQuads[0], minY[0], maxY[0], hostSprites, elementSprites,
                     hostMinY[0], hostMaxY[0]));
             if (elementQuads[0] == 0) {
@@ -604,7 +604,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
      * <p>
      * 0.2.0 曾把标脏写成 {@code setBlockDirty(pos, state, state)}：原版
      * {@code ModelManager.requiresRender(old, new)} 对同一状态对象直接返回 {@code false}，
-     * 调用静默失效（1.19.4–26.3 全版本都有这道门），表现为"红石相有时显示有时不显示"
+     * 调用静默失效（1.19.4–26.3 全版本都有这道门），表现为"红石填充有时显示有时不显示"
      * ——只有恰逢同 section 其它方块状态变化（邻线功率、放/挖方块）或区块重载时才重画。
      * <p>
      * 0.2.7 起"写表"也会按原版一次 {@code setBlock} 的通知口径走，所以用**红石功率**做观测对象
@@ -629,23 +629,23 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         }
         int before = sp.getServer().computeOnServer(server -> {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
-            return level == null ? PhaseExtra.EMPTY : PhaseExtras.get(level, pos);
+            return level == null ? FillingExtra.EMPTY : FillingExtras.get(level, pos);
         });
-        if (!PhaseExtra.isElement(before)) {
-            return "rebuild FAIL no element entry at " + pos + " (got " + PhaseExtra.describe(before) + ")";
+        if (!FillingExtra.isElement(before)) {
+            return "rebuild FAIL no element entry at " + pos + " (got " + FillingExtra.describe(before) + ")";
         }
         // 服务端只改旁路表里的元件档位（DELAY）：不改方块状态、不写死任何会被邻居重算的字段。
         sp.getServer().runOnServer(server -> {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
             if (level != null) {
-                int extra = PhaseExtras.get(level, pos);
-                if (PhaseExtra.kind(extra) == PhaseExtra.Kind.REPEATER) {
-                    PhaseExtras.set(level, pos, PhaseExtra.withDelay(extra, 2));
+                int extra = FillingExtras.get(level, pos);
+                if (FillingExtra.kind(extra) == FillingExtra.Kind.REPEATER) {
+                    FillingExtras.set(level, pos, FillingExtra.withDelay(extra, 2));
                 }
             }
         });
-        context.waitFor(client -> PhaseExtra.kind(PhaseExtras.get(client.level, pos)) == PhaseExtra.Kind.REPEATER
-            && PhaseExtra.delay(PhaseExtras.get(client.level, pos)) == 2);
+        context.waitFor(client -> FillingExtra.kind(FillingExtras.get(client.level, pos)) == FillingExtra.Kind.REPEATER
+            && FillingExtra.delay(FillingExtras.get(client.level, pos)) == 2);
         context.waitFor(client -> {
             SectionRenderDispatcher.RenderSection section = findSection(client, node);
             return section != null && section.getSectionMesh() != meshBefore;
@@ -654,13 +654,13 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         sp.getServer().runOnServer(server -> {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
             if (level != null) {
-                int extra = PhaseExtras.get(level, pos);
-                if (PhaseExtra.kind(extra) == PhaseExtra.Kind.REPEATER) {
-                    PhaseExtras.set(level, pos, PhaseExtra.withDelay(extra, PhaseExtra.delay(before)));
+                int extra = FillingExtras.get(level, pos);
+                if (FillingExtra.kind(extra) == FillingExtra.Kind.REPEATER) {
+                    FillingExtras.set(level, pos, FillingExtra.withDelay(extra, FillingExtra.delay(before)));
                 }
             }
         });
-        context.waitFor(client -> PhaseExtra.delay(PhaseExtras.get(client.level, pos)) == PhaseExtra.delay(before));
+        context.waitFor(client -> FillingExtra.delay(FillingExtras.get(client.level, pos)) == FillingExtra.delay(before));
         context.waitTicks(4);
         LiquidPhase.LOGGER.info("[gametest] table-only bypass write re-rendered its section (markDirty ok)");
         return null;

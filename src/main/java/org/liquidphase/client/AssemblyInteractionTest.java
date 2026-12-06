@@ -24,8 +24,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.liquidphase.LiquidPhase;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.redstone.RedstoneBlocks;
 
 /**
@@ -35,7 +35,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * 这里用 {@code gameMode.useItemOn}（客户端预测 + 网络包 + 服务端执行，与真人
  * 点击同一条链）把"基本组装方式"钉住：
  * <ol>
- *   <li>红石粉右键相容宿主（楼梯）→ 该格写入红石相条目，不放置粉、不消耗失败；</li>
+ *   <li>红石粉右键相容宿主（楼梯）→ 该格写入红石填充条目，不放置粉、不消耗失败；</li>
  *   <li>相容宿主方块放进红石线格 → 宿主落格并继承线功率；</li>
  *   <li>潜行右键下半砖放中继器/比较器/侦测器 → 元件条目 + 中继器真实输出到线；</li>
  *   <li>反向断言：非宿主上红石粉照常放置、不潜行放中继器照常放在宿主上面一格。</li>
@@ -112,11 +112,11 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
     private static void clearColumn(Level level, BlockPos pos) {
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos.above(), Blocks.AIR.defaultBlockState());
-        PhaseExtras.set(level, pos, PhaseExtra.EMPTY);
-        PhaseExtras.set(level, pos.above(), PhaseExtra.EMPTY);
+        FillingExtras.set(level, pos, FillingExtra.EMPTY);
+        FillingExtras.set(level, pos.above(), FillingExtra.EMPTY);
     }
 
-    /** 场景 1：红石粉右键楼梯 → 楼梯写入红石相，红石粉不落地。 */
+    /** 场景 1：红石粉右键楼梯 → 楼梯写入红石填充，红石粉不落地。 */
     private static List<String> testDustOnStairs(ClientGameTestContext context, TestSingleplayerContext sp,
             BlockPos stairsPos) {
         giveHeld(context, sp, new ItemStack(Items.REDSTONE));
@@ -126,17 +126,17 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         for (String line : sp.getServer().computeOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
             BlockState state = level.getBlockState(stairsPos);
-            int extra = PhaseExtras.get(level, stairsPos);
+            int extra = FillingExtras.get(level, stairsPos);
             return List.of(
                 "dust->stairs block=" + BuiltInRegistries.BLOCK.getKey(state.getBlock())
-                    + " extra=" + PhaseExtra.describe(extra)
+                    + " extra=" + FillingExtra.describe(extra)
                     + " above=" + BuiltInRegistries.BLOCK.getKey(level.getBlockState(stairsPos.above()).getBlock()));
         })) {
             out.add("dust->stairs result=" + result + " | " + line);
         }
         sp.getServer().runOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
-            if (!PhaseExtra.isRedstone(PhaseExtras.get(level, stairsPos))) {
+            if (!FillingExtra.isRedstone(FillingExtras.get(level, stairsPos))) {
                 out.add("FAIL dust->stairs: no redstone entry after real click");
             }
             BlockState above = level.getBlockState(stairsPos.above());
@@ -164,17 +164,17 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         sp.getServer().computeOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
             BlockState state = level.getBlockState(wirePos);
-            int extra = PhaseExtras.get(level, wirePos);
+            int extra = FillingExtras.get(level, wirePos);
             out.add("stairs->wire result=" + result + " | block="
-                + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " extra=" + PhaseExtra.describe(extra));
-            if (!(state.getBlock() instanceof org.liquidphase.phase.PhaseCapable)
+                + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " extra=" + FillingExtra.describe(extra));
+            if (!(state.getBlock() instanceof org.liquidphase.filling.FillingCapable)
                 || state.getBlock() == Blocks.REDSTONE_WIRE) {
                 out.add("FAIL stairs->wire: wire cell not replaced by host (got " + state.getBlock() + ")");
             }
-            if (!PhaseExtra.isRedstone(extra)) {
+            if (!FillingExtra.isRedstone(extra)) {
                 out.add("FAIL stairs->wire: no redstone entry inherited");
-            } else if (PhaseExtra.power(extra) != 15) {
-                out.add("FAIL stairs->wire: power not inherited from wire (got " + PhaseExtra.power(extra) + ")");
+            } else if (FillingExtra.power(extra) != 15) {
+                out.add("FAIL stairs->wire: power not inherited from wire (got " + FillingExtra.power(extra) + ")");
             }
             return null;
         });
@@ -196,7 +196,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
             p.setYRot(-90.0F);
             p.setOldPosAndRot();
         });
-        PhaseExtra.Kind[] kinds = {PhaseExtra.Kind.REPEATER, PhaseExtra.Kind.COMPARATOR, PhaseExtra.Kind.OBSERVER};
+        FillingExtra.Kind[] kinds = {FillingExtra.Kind.REPEATER, FillingExtra.Kind.COMPARATOR, FillingExtra.Kind.OBSERVER};
         for (int i = 0; i < kinds.length; i++) {
             BlockPos cell = cells[i];
             setSneak(context, sp, false);
@@ -211,11 +211,11 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
             sp.getServer().computeOnServer(server -> {
                 Level level = server.getLevel(Level.OVERWORLD);
                 BlockState state = level.getBlockState(cell);
-                int extra = PhaseExtras.get(level, cell);
+                int extra = FillingExtras.get(level, cell);
                 out.add("element " + kinds[index] + " result=" + result + " | block="
-                    + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " extra=" + PhaseExtra.describe(extra));
-                if (PhaseExtra.kind(extra) != kinds[index]) {
-                    out.add("FAIL element " + kinds[index] + ": wrong/absent entry (" + PhaseExtra.describe(extra) + ")");
+                    + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " extra=" + FillingExtra.describe(extra));
+                if (FillingExtra.kind(extra) != kinds[index]) {
+                    out.add("FAIL element " + kinds[index] + ": wrong/absent entry (" + FillingExtra.describe(extra) + ")");
                 }
                 return null;
             });
@@ -224,8 +224,8 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         BlockPos repeaterCell = cells[0];
         sp.getServer().runOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
-            int extra = PhaseExtras.get(level, repeaterCell);
-            Direction facing = PhaseExtra.facing(extra);
+            int extra = FillingExtras.get(level, repeaterCell);
+            Direction facing = FillingExtra.facing(extra);
             level.setBlockAndUpdate(repeaterCell.relative(facing), Blocks.REDSTONE_BLOCK.defaultBlockState());
             level.setBlockAndUpdate(repeaterCell.relative(facing.getOpposite()), Blocks.REDSTONE_WIRE.defaultBlockState());
             level.updateNeighborsAt(repeaterCell, Blocks.SMOOTH_STONE_SLAB);
@@ -233,10 +233,10 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         context.waitTicks(6);
         sp.getServer().computeOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
-            int extra = PhaseExtras.get(level, repeaterCell);
-            Direction facing = PhaseExtra.facing(extra);
+            int extra = FillingExtras.get(level, repeaterCell);
+            Direction facing = FillingExtra.facing(extra);
             BlockState frontWire = level.getBlockState(repeaterCell.relative(facing.getOpposite()));
-            boolean powered = PhaseExtra.powered(extra);
+            boolean powered = FillingExtra.powered(extra);
             int wirePower = frontWire.is(Blocks.REDSTONE_WIRE)
                 ? frontWire.getValue(BlockStateProperties.POWER) : -1;
             out.add("repeater output: facing=" + facing + " powered=" + powered + " wire=" + wirePower);
@@ -262,7 +262,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         sp.getServer().runOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
             level.setBlockAndUpdate(stonePos, Blocks.SMOOTH_STONE.defaultBlockState());
-            PhaseExtras.set(level, stonePos, PhaseExtra.EMPTY);
+            FillingExtras.set(level, stonePos, FillingExtra.EMPTY);
         });
         giveHeld(context, sp, new ItemStack(Items.REDSTONE));
         click(context, sp, stonePos, Direction.UP, false);
@@ -273,7 +273,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
             if (!above.is(Blocks.REDSTONE_WIRE)) {
                 out.add("FAIL vanilla dust on stone: wire not placed on top (got " + above.getBlock() + ")");
             }
-            if (!PhaseExtra.isEmpty(PhaseExtras.get(level, stonePos))) {
+            if (!FillingExtra.isEmpty(FillingExtras.get(level, stonePos))) {
                 out.add("FAIL vanilla dust on stone: stone got a bypass entry");
             }
             return null;
@@ -285,7 +285,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         sp.getServer().runOnServer(server -> {
             Level level = server.getLevel(Level.OVERWORLD);
             level.setBlockAndUpdate(slab2, Blocks.SMOOTH_STONE.defaultBlockState());
-            PhaseExtras.set(level, slab2, PhaseExtra.EMPTY);
+            FillingExtras.set(level, slab2, FillingExtra.EMPTY);
         });
         setSneak(context, sp, false);
         giveHeld(context, sp, new ItemStack(Items.REPEATER));
@@ -299,7 +299,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
             if (!above.is(Blocks.REPEATER)) {
                 out.add("FAIL vanilla repeater on stone: repeater block not placed on top (got " + above.getBlock() + ")");
             }
-            if (!PhaseExtra.isEmpty(PhaseExtras.get(level, slab2))) {
+            if (!FillingExtra.isEmpty(FillingExtras.get(level, slab2))) {
                 out.add("FAIL vanilla repeater on stone: stone got an element entry without sneak");
             }
             return null;

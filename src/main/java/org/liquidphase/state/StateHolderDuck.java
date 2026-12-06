@@ -7,7 +7,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 /**
  * 鸭子接口：注入到 {@link StateHolder}（见 state 包的 StateHolderMixin），
- * 供 {@link PhaseStateRefresher} 扩展既有状态并重建属性转移表。
+ * 供 {@link FillingStateRefresher} 扩展既有状态并重建属性转移表。
  *
  * @param <O> the owner type (Block)
  * @param <S> the state type (BlockState)

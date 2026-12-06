@@ -1,0 +1,8 @@
+{
+  "values": [
+    { "id": "liquidphase:redstone", "required": false },
+    { "id": "liquidphase:repeater", "required": false },
+    { "id": "liquidphase:comparator", "required": false },
+    { "id": "liquidphase:observer", "required": false }
+  ]
+}

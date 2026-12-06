@@ -9,7 +9,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 /**
  * 缓存构造兜底（最后一道防线）：{@code BlockStateBase.Cache} 的构造器直接调用
  * <b>块级</b> {@code getCollisionShape(...)} / 状态级两参版本，宿主类（墙、栅栏、玻璃板等）
- * 覆写了这些方法并按状态查表，遇到追加的 phase 状态会返回 null，随即在
+ * 覆写了这些方法并按状态查表，遇到追加的 filling 状态会返回 null，随即在
  * {@code this.collisionShape.isEmpty()} 处 NPE（客户端/服务端启动崩溃）。
  * <p>
  * 这里把进入 Cache 的 null 形状统一换成空形状：只影响"形状表里查不到的新状态"，

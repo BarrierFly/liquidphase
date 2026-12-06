@@ -8,7 +8,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.liquidphase.element.ElementBlocks;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.FillingHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -62,7 +62,7 @@ public abstract class ElementTuningMixin {
         }
         BlockPos pos = hitResult.getBlockPos();
         BlockState state = level.getBlockState(pos);
-        if (!PhaseHelper.hasPhaseProperty(state)) {
+        if (!FillingHelper.hasFillingProperty(state)) {
             return;
         }
         if (!ElementBlocks.tryTune(level, pos, state, this.player)) {

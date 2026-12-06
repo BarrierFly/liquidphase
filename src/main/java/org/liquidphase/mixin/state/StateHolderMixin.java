@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 
 /**
- * 注入 {@link StateHolder}：供 {@code PhaseStateRefresher} 扩展既有状态、重建转移表。
+ * 注入 {@link StateHolder}：供 {@code FillingStateRefresher} 扩展既有状态、重建转移表。
  * 三个版本结构（guardian 逐版本核实）：1.21.1 值表 + Guava Table 邻居；
  * 1.21.10/11 值表 + 属性→状态数组邻居；26.3 并行数组 + 邻居矩阵。
  */

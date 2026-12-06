@@ -3,25 +3,25 @@
 
 ## 为什么需要它
 
-本 mod 的"相容宿主"不是一张显式名单，而是**运行时推导**出来的：`PhaseCapableMixin`
+本 mod 的"相容宿主"不是一张显式名单，而是**运行时推导**出来的：`FillingCapableMixin`
 把标记接口挂在一组原版基类上，其全部已注册子类都会继承，`LiquidPhase` 再遍历注册表
-给 `instanceof PhaseCapable` 的方块注入 `phase`。于是"哪些方块能含相"与
+给 `instanceof FillingCapable` 的方块注入 `filling`。于是"哪些方块能含填充"与
 "哪些方块真的有 blockstate / 外壳 / 桶交互 / 整格碰撞"是**四条彼此独立的链路**，
-任何一条漏掉一族方块都会表现为"含相了却看不见 / 点不动 / 灌不进"。
+任何一条漏掉一族方块都会表现为"含填充了却看不见 / 点不动 / 灌不进"。
 
 本脚本把这些链路各自算一遍并做差集：
 
     A  原版真值   Blocks.java 注册、且类（或祖先）实现 SimpleWaterloggedBlock 的方块
-    B  运行时真值  @Mixin 目标闭包 ∩ 注册表（真的会拿到 phase 属性的方块）
-    C  生成清单   tools/phase-blocks/<版本>.ids（决定 blockstate / 相覆盖层）
+    B  运行时真值  @Mixin 目标闭包 ∩ 注册表（真的会拿到 filling 属性的方块）
+    C  生成清单   tools/filling-blocks/<版本>.ids（决定 blockstate / 填充覆盖层）
     S  外壳覆盖   真正生成红石外壳的方块（≤0.1.10 由 tools/redstone-hosts.txt 门控）
 
 另附"能力被宿主覆写遮蔽"的检查（mixin 挂在基类上，子类覆写不转调 super 就失效）：
 
-    1. PhaseCapable 的 canPlaceLiquid / placeLiquid / pickupBlock 被宿主覆写
+    1. FillingCapable 的 canPlaceLiquid / placeLiquid / pickupBlock 被宿主覆写
        （0.1.13 起台阶/蜡烛/营火/干化恶魂由 SlabLiquidMixin / HostPlaceLiquidMixin
        接管，清单里标为"覆写已接管"；1.21.1+ barrier 的覆写按原版创造模式语义有意不接管）
-    2. 块级 getCollisionShape 被宿主覆写（固相"整格碰撞"0.1.13 起挂在状态级，
+    2. 块级 getCollisionShape 被宿主覆写（固体填充"整格碰撞"0.1.13 起挂在状态级，
        这条只反映宿主自己的碰撞形状，不再是缺口）
     3. getStateForPlacement 的声明类不在 PlacementMixin 目标里（放置吸收失效）
 
@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import gen_phase_blocks as gpb
+import gen_filling_blocks as gpb
 
 VERSIONS = ["1.19.4", "1.20.1", "1.21.1", "1.21.10", "1.21.11", "26.3"]
 
@@ -102,6 +102,15 @@ CLASS_DECL = re.compile(
     r"^(?:public |protected |private )?(?:static )?(?:final )?(?:abstract )?"
     r"(?:sealed )?(class|interface|enum|record)\s+(\w+)"
     r"([^{]*)\{", re.M)
+
+
+def show_any(repo, commit, *paths):
+    for path in paths:
+        try:
+            return show(repo, commit, path)
+        except Exception:
+            continue
+    raise KeyError('none of the paths exist: %r' % (paths,))
 
 
 def parse_types(rels):
@@ -349,7 +358,7 @@ def audit(guardian, version, commit, mixin_src, placement_src, ids, shell):
     targets = mixin_targets(mixin_src, version)
     ptargets = mixin_targets(placement_src, version)
 
-    # 0.2.0：传送门三件套不实现 SimpleWaterloggedBlock，由独立 mixin 注入 PhaseCapable
+    # 0.2.0：传送门三件套不实现 SimpleWaterloggedBlock，由独立 mixin 注入 FillingCapable
     # （它们没有 WATERLOGGED，只走基接口的熔岩分支）。审计集合里显式补上。
     portal_hosts = {"nether_portal", "end_portal", "end_gateway"}
 
@@ -378,7 +387,7 @@ def audit(guardian, version, commit, mixin_src, placement_src, ids, shell):
             collision.setdefault(owner, []).append(bid)
 
         owner, _ = nearest_override(cls, "getStateForPlacement", types, rels, cache)
-        # 0.2.3 起吸收改走 placeBlock 捕获（PhaseCellReplaceMixin + BlockItemMixin），
+        # 0.2.3 起吸收改走 placeBlock 捕获（FillingCellReplaceMixin + BlockItemMixin），
         # 不再改写 getStateForPlacement：PlacementMixin 已删除，"放置吸收未覆盖"这一维度作废。
         if placement_src.strip() and owner and owner not in ptargets:
             placement.setdefault(owner, []).append(bid)
@@ -396,12 +405,12 @@ def audit(guardian, version, commit, mixin_src, placement_src, ids, shell):
 
 
 def read_ids(repo, commit, version):
-    raw = show(repo, commit, "tools/phase-blocks/%s.ids" % version)
+    raw = show_any(repo, commit, "tools/filling-blocks/%s.ids" % version, "tools/phase-blocks/%s.ids" % version)
     return set(raw.split()) if raw.strip() else None
 
 
 def read_shell(repo, commit, ids):
-    gen = show(repo, commit, "tools/gen_phase_blockstates.py")
+    gen = show_any(repo, commit, "tools/gen_filling_blockstates.py", "tools/gen_phase_blockstates.py")
     if "if redstone_host:" in gen:           # 0.1.5–0.1.10：按 redstone-hosts.txt 门控
         hosts = show(repo, commit, "tools/redstone-hosts.txt")
         return (set(hosts.split()) & ids) if hosts.strip() else ids
@@ -410,10 +419,10 @@ def read_shell(repo, commit, ids):
 
 def print_detail(version, r):
     print("== %s" % version)
-    print("   A 原版可含水 %3d | B 注入 phase %3d | C 生成清单 %3d | S 红石外壳 %3d"
+    print("   A 原版可含水 %3d | B 注入 filling %3d | C 生成清单 %3d | S 红石外壳 %3d"
           % (len(r["A"]), len(r["B"]), len(r["C"]), len(r["S"])))
-    for key, label in (("a_b", "A-B 应能含相、拿不到 phase"), ("b_a", "B-A 原版不可含水却被注入"),
-                       ("b_c", "B-C 有 phase、无 blockstate"), ("c_b", "C-B 有 blockstate、无 phase"),
+    for key, label in (("a_b", "A-B 应能含填充、拿不到 filling"), ("b_a", "B-A 原版不可含水却被注入"),
+                       ("b_c", "B-C 有 filling、无 blockstate"), ("c_b", "C-B 有 blockstate、无 filling"),
                        ("c_s", "C-S 有清单、无红石外壳")):
         if r[key]:
             print("   %s (%d): %s" % (label, len(r[key]), r[key][:20]))
@@ -424,7 +433,7 @@ def print_detail(version, r):
     for mixin, ids in sorted(r["covered"].items()):
         print("   覆写已接管 %-45s %4d hosts（%s）" % (mixin + ":", len(ids), ", ".join(sorted(ids)[:4])))
     for cls, ids in sorted(r["collision"].items(), key=lambda kv: -len(kv[1])):
-        # 0.1.13 起固相"整格碰撞"挂在状态级 ShapeFallbackMixin（两参+三参 RETURN），
+        # 0.1.13 起固体填充"整格碰撞"挂在状态级 ShapeFallbackMixin（两参+三参 RETURN），
         # 块级覆写不再影响碰撞；这条只反映"宿主自己的碰撞形状"这一结构事实。
         print("   块级碰撞被覆写 %-26s %4d hosts e.g. %s"
               % (cls, len(ids), ", ".join(sorted(ids)[:4])))
@@ -451,7 +460,7 @@ def main(argv):
         gp = show(repo, commit, "gradle.properties")
         m = re.search(r"mod_version=([\w.\-]+)", gp)
         print("\n######## %s  %s" % (commit[:8], m.group(1) if m else "?"))
-        mixin_src = show(repo, commit, "src/main/java/org/liquidphase/mixin/PhaseCapableMixin.java")
+        mixin_src = show_any(repo, commit, "src/main/java/org/liquidphase/mixin/FillingCapableMixin.java", "src/main/java/org/liquidphase/mixin/PhaseCapableMixin.java")
         placement_src = show(repo, commit, "src/main/java/org/liquidphase/mixin/PlacementMixin.java")
         for version in VERSIONS:
             ids = read_ids(repo, commit, version)
@@ -465,7 +474,7 @@ def main(argv):
                          len(result["S"]), len(result["a_b"]), len(result["b_a"]),
                          len(result["b_c"]), len(result["c_b"]), len(result["c_s"])))
                 for key, note in (("b_c", "有属性无 blockstate"), ("c_b", "有 blockstate 无属性"),
-                                  ("c_s", "无红石外壳"), ("a_b", "应能含相却无属性")):
+                                  ("c_s", "无红石外壳"), ("a_b", "应能含填充却无属性")):
                     if result[key]:
                         print("      %s (%d): %s" % (note, len(result[key]), result[key][:12]))
             else:

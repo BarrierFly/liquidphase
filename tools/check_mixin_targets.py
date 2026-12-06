@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""检查每个版本 jar 里 PhaseCapableMixin 的 @Mixin 目标（针对多面体/石钟乳家族）。
+"""检查每个版本 jar 里 FillingCapableMixin 的 @Mixin 目标（针对多面体/石钟乳家族）。
 
 为什么要单独查这个：这些方块在 1.21.10+ 合并/改名过
 （GlowLichenBlock+SculkVeinBlock → MultifaceBlock、PointedDripstoneBlock → SpeleothemBlock），
-stonecutter 分支写错不会编译失败，但会让方块拿不到 phase 属性 →
-客户端 blockstate 里的 phase 条件报 Unknown property 并退化成 missing model。
+stonecutter 分支写错不会编译失败，但会让方块拿不到 filling 属性 →
+客户端 blockstate 里的 filling 条件报 Unknown property 并退化成 missing model。
 
 用法: python tools/check_mixin_targets.py [版本 ...]
-默认检查 tools/phase-blocks/*.ids 里出现过的所有版本。
+默认检查 tools/filling-blocks/*.ids 里出现过的所有版本。
 """
 import glob
 import os
+import pathlib
 import re
 import struct
 import sys
@@ -87,7 +88,7 @@ def jar_path(ver):
 def main(argv):
     versions = argv[1:] or sorted(
         os.path.basename(p)[:-len('.ids')]
-        for p in glob.glob('tools/phase-blocks/*.ids'))
+        for p in glob.glob('tools/filling-blocks/*.ids'))
     failed = False
     for ver in versions:
         jar = jar_path(ver)
@@ -96,7 +97,7 @@ def main(argv):
             failed = True
             continue
         with zipfile.ZipFile(jar) as z:
-            data = z.read('org/liquidphase/mixin/PhaseCapableMixin.class')
+            data = z.read('org/liquidphase/mixin/FillingCapableMixin.class')
         table = load_remap_table(ver)
         names = []
         for const in utf8_constants(data):
@@ -115,8 +116,16 @@ def main(argv):
         else:
             ok = 'GlowLichenBlock' in family and 'SculkVeinBlock' in family
         failed |= not ok
-        print('%-8s targets=%-2d family=%s %s'
-              % (ver, len(names), family, 'OK' if ok else 'MISMATCH'))
+        # 0.3.0：坐标入口必须注入 Level.getFluidState(pos) 的 RETURN。
+        fluid_src = pathlib.Path('src/main/java/org/liquidphase/mixin/LevelFluidStateMixin.java').read_text(
+            encoding='utf-8')
+        fluid_ok = ('method = "getFluidState"' in fluid_src
+                    and '@Mixin(Level.class)' in fluid_src
+                    and '@At("RETURN")' in fluid_src)
+        failed |= not fluid_ok
+        print('%-8s targets=%-2d family=%s getFluidState=%s %s'
+              % (ver, len(names), family, 'OK' if fluid_ok else 'MISSING',
+                 'OK' if ok and fluid_ok else 'MISMATCH'))
     return 1 if failed else 0
 
 

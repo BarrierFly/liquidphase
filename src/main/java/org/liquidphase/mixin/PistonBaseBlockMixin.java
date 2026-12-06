@@ -7,24 +7,24 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.phase.PistonPhaseOps;
+import org.liquidphase.filling.PistonFillingOps;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * 活塞移动的"相"接线（0.2.3）：
+ * 活塞移动的"填充"接线（0.2.3）：
  * <ul>
  *   <li><b>破坏列表标记</b>：{@code moveBlocks} 的 toDestroy 循环里被摧毁方块的移除钩子
  *       （≤1.21.1 是 {@code setBlock(AIR, 18)} 触发的 {@code onRemove}；1.21.10+ 是循环末尾
  *       显式的 {@code affectNeighborsAfterRemoval(..., false)}）与普通破坏走同一签名，
- *       无法靠参数区分。这里把该段包进 {@link PistonPhaseOps#runAsDestroyList}，
+ *       无法靠参数区分。这里把该段包进 {@link PistonFillingOps#runAsDestroyList}，
  *       让 {@code BlockStateBaseMixin.liquidphase$removed} 按"弹出物品"而非"破坏保留"处理。</li>
- *   <li><b>移动状态剥相</b>：所有被推/拉走的方块实体携带的状态剥掉材料填充相——
- *       相不随活塞移动：被覆盖的原格弹出物品、被清空的原格实体化留在原位
+ *   <li><b>移动状态剥填充</b>：所有被推/拉走的方块实体携带的状态剥掉材料填充相——
+ *       填充不随活塞移动：被覆盖的原格弹出物品、被清空的原格实体化留在原位
  *       （{@code BlockStateBaseMixin} 按 movedByPiston 与原格内容分发）。含水标志保留。</li>
  * </ul>
- * 推不动由 {@code BlockStateBaseMixin.getPistonPushReaction}（黑曜石相 → BLOCK）覆盖，
+ * 推不动由 {@code BlockStateBaseMixin.getPistonPushReaction}（黑曜石填充 → BLOCK）覆盖，
  * 无需改这里——解析器对 BLOCK 反应的方块直接让整个移动失败。
  * <p>
  * <b>require</b>：两个 {@code newMovingBlockEntity} 调用点（推入方块 + 活塞头）全版本一致；
@@ -40,7 +40,7 @@ public abstract class PistonBaseBlockMixin {
         target = "Lnet/minecraft/world/level/block/state/BlockState;affectNeighborsAfterRemoval(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Z)V"),
         require = 1)
     private void liquidphase$destroyListAffect(BlockState state, ServerLevel level, BlockPos pos, boolean moved) {
-        PistonPhaseOps.runAsDestroyList(() -> state.affectNeighborsAfterRemoval(level, pos, moved));
+        PistonFillingOps.runAsDestroyList(() -> state.affectNeighborsAfterRemoval(level, pos, moved));
     }
     //?} else {
     /*@Redirect(method = "moveBlocks", at = @At(value = "INVOKE",
@@ -51,7 +51,7 @@ public abstract class PistonBaseBlockMixin {
             return level.setBlock(pos, state, flags);
         }
         boolean[] result = new boolean[1];
-        PistonPhaseOps.runAsDestroyList(() -> result[0] = level.setBlock(pos, state, flags));
+        PistonFillingOps.runAsDestroyList(() -> result[0] = level.setBlock(pos, state, flags));
         return result[0];
     }
      *///?}
@@ -59,9 +59,9 @@ public abstract class PistonBaseBlockMixin {
     @Redirect(method = "moveBlocks", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/level/block/piston/MovingPistonBlock;newMovingBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;ZZ)Lnet/minecraft/world/level/block/entity/BlockEntity;"),
         require = 2)
-    private net.minecraft.world.level.block.entity.BlockEntity liquidphase$stripCarriedPhase(BlockPos pos, BlockState mpState, BlockState carried,
+    private net.minecraft.world.level.block.entity.BlockEntity liquidphase$stripCarriedFilling(BlockPos pos, BlockState mpState, BlockState carried,
                                                                   Direction direction, boolean extending, boolean source) {
         return MovingPistonBlock.newMovingBlockEntity(pos, mpState,
-            PistonPhaseOps.stripCarriedPhase(carried), direction, extending, source);
+            PistonFillingOps.stripCarriedFilling(carried), direction, extending, source);
     }
 }

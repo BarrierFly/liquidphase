@@ -1,0 +1,7 @@
+{
+  "values": [
+    { "id": "liquidphase:obsidian", "required": false },
+    { "id": "liquidphase:ice", "required": false },
+    { "id": "liquidphase:frosted_ice", "required": false }
+  ]
+}

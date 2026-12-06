@@ -7,8 +7,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.liquidphase.element.ElementBlocks;
-import org.liquidphase.phase.PhaseExtra;
-import org.liquidphase.phase.PhaseExtras;
+import org.liquidphase.filling.FillingExtra;
+import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 原版这个方法只认 {@code Blocks.COMPARATOR}：容器内容变化（玩家存取、漏斗进出、唱片机换碟、
  * 讲台翻页、展示框转动、命令方块输出、探测铁轨上的矿车……）时，它去通知相邻的比较器。
  * 我们的比较器档位在旁路表里、方块仍是宿主，原版那条 {@code blockState.is(Blocks.COMPARATOR)}
- * 分支永远命不中，于是比较器相完全收不到这类通知。
+ * 分支永远命不中，于是比较器填充完全收不到这类通知。
  * <p>
  * 这里在 {@code TAIL} 补一遍"同一套邻居扫描"（四水平方向 + 隔着**一格导体**再往里看一格，
  * 与原版一致），命中"这一格有比较器条目"时执行与 {@code ComparatorBlock.neighborChanged}
@@ -58,8 +58,8 @@ public abstract class LevelUpdateNeighbourForOutputSignalMixin {
     }
 
     private static void liquidphase$notifyComparatorElement(ServerLevel level, BlockPos pos) {
-        int extra = PhaseExtras.get(level, pos);
-        if (PhaseExtra.kind(extra) != PhaseExtra.Kind.COMPARATOR) {
+        int extra = FillingExtras.get(level, pos);
+        if (FillingExtra.kind(extra) != FillingExtra.Kind.COMPARATOR) {
             return;
         }
         BlockState state = level.getBlockState(pos);

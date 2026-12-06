@@ -25,16 +25,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.liquidphase.LiquidPhaseConfig;
-import org.liquidphase.phase.Phase;
-import org.liquidphase.phase.PhaseCapable;
-import org.liquidphase.phase.PhaseHelper;
+import org.liquidphase.filling.Filling;
+import org.liquidphase.filling.FillingCapable;
+import org.liquidphase.filling.FillingHelper;
 
 /**
  * 发射器自动化（规划 §4 发射器自动化 / §5.3 / 决策点 D15）：
  * <ul>
  *   <li>水/熔岩"桶"（液体物品）发射：前方是锅 → 填锅（消耗 1，不返还空桶）；
  *       否则功能三开启时像放方块一样放流体（整组消耗）、关闭时等价原版桶（emptyContents+空桶）。</li>
- *   <li>空桶发射（D15）：收取前方液体源/熔岩相/流体锅 → 产物置入发射器物品栏，装不下从发射器掉落；
+ *   <li>空桶发射（D15）：收取前方液体源/熔岩填充/流体锅 → 产物置入发射器物品栏，装不下从发射器掉落；
  *       没有可收目标 → 原版默认（吐出空桶）。</li>
  *   <li>玻璃瓶发射：水位 ≥1 的水锅 → 水瓶，水位 -1。</li>
  * </ul>
@@ -150,8 +150,8 @@ public final class LiquidInteractions {
             }
             return null;
         }
-        // 相容宿主格：按原版桶语义灌入（audit v2 §2.1，0.1.15 修）——熔岩写相、水含水；
-        // 宿主拒绝（已有相/含水/barrier）→ 返回 null 落回弹射，与原版 emptyContents
+        // 相容宿主格：按原版桶语义灌入（audit v2 §2.1，0.1.15 修）——熔岩写填充、水含水；
+        // 宿主拒绝（已有填充/含水/barrier）→ 返回 null 落回弹射，与原版 emptyContents
         // 对拒绝容器返回 false 后弹射的口径一致。
         Boolean intoHost = dispenseIntoHost(level, front, frontState, lava);
         if (Boolean.TRUE.equals(intoHost)) {
@@ -165,7 +165,7 @@ public final class LiquidInteractions {
             if (!frontState.isAir() && !frontState.canBeReplaced()) {
                 return null;
             }
-            if (!lava && PhaseHelper.waterEvaporates(level, front)) {
+            if (!lava && FillingHelper.waterEvaporates(level, front)) {
                 level.playSound(null, front, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F);
                 stack.shrink(1);
                 return stack;
@@ -188,15 +188,15 @@ public final class LiquidInteractions {
 
     /**
      * 发射器把水/熔岩灌进相容宿主格（audit v2 缺口 A，0.1.15 修）。
-     * {@code TRUE}=灌入成功；{@code FALSE}=宿主拒绝（已有相/含水等，互斥口径）；
+     * {@code TRUE}=灌入成功；{@code FALSE}=宿主拒绝（已有填充/含水等，互斥口径）；
      * {@code null}=前方不是相容宿主。
      */
     public static Boolean dispenseIntoHost(Level level, BlockPos pos, BlockState state, boolean lava) {
-        if (!(state.getBlock() instanceof PhaseCapable)) {
+        if (!(state.getBlock() instanceof FillingCapable)) {
             return null;
         }
         boolean filled = lava
-            ? PhaseHelper.fillWithPhase(level, pos, state, Phase.LAVA)
+            ? FillingHelper.fillWithFilling(level, pos, state, Filling.LAVA)
             : state.getBlock() instanceof LiquidBlockContainer container
                 && container.placeLiquid(level, pos, state, Fluids.WATER.getSource(false));
         if (filled) {
@@ -213,8 +213,8 @@ public final class LiquidInteractions {
      * {@return 产物物品；null = 没有可收目标}
      */
     public static ItemStack collectWithEmptyBucket(Level level, BlockPos pos, BlockState state) {
-        if (PhaseHelper.isLava(state)) {
-            level.setBlock(pos, PhaseHelper.withPhase(state, Phase.NONE), Block.UPDATE_ALL);
+        if (FillingHelper.isLava(state)) {
+            level.setBlock(pos, FillingHelper.withFilling(state, Filling.NONE), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.BUCKET_FILL_LAVA, SoundSource.BLOCKS, 1.0F, 1.0F);
             return new ItemStack(Items.LAVA_BUCKET);
         }
