@@ -58,6 +58,14 @@ public final class FillingHandshakeClient implements ClientModInitializer {
             org.liquidphase.LiquidPhase.LOGGER.warn(
                 "[Liquid Phase] fillingEnabled mismatch: client={}, server={}; enable the same value on both sides",
                 local, remote);
+        } else if (local) {
+            boolean localFluid = org.liquidphase.LiquidPhaseConfig.get().fillingFluidState;
+            boolean remoteFluid = FillingHandshake.hasFillingFluid(bits);
+            if (localFluid != remoteFluid) {
+                org.liquidphase.LiquidPhase.LOGGER.warn(
+                    "[Liquid Phase] fillingFluidState mismatch: client={}, server={}; enable the same value on both sides",
+                    localFluid, remoteFluid);
+            }
         }
     }
 }

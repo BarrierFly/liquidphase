@@ -2904,6 +2904,11 @@ public final class FillingSelfTest {
         assertTrue("filling-disabled config advertises nothing",
             !org.liquidphase.sync.FillingHandshake.hasFilling(
                 org.liquidphase.sync.FillingHandshake.bits(false, false)));
+        assertTrue("handshake advertises the filling-fluid sub-switch",
+            org.liquidphase.sync.FillingHandshake.hasFillingFluid(
+                org.liquidphase.sync.FillingHandshake.bits(true, true, true))
+                && !org.liquidphase.sync.FillingHandshake.hasFillingFluid(
+                    org.liquidphase.sync.FillingHandshake.bits(true, true, false)));
     }
 
     // ------------------------------------------------------------------

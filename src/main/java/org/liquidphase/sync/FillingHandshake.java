@@ -27,18 +27,26 @@ public final class FillingHandshake {
 
     public static final int BIT_FILLING_ENABLED = 1;
     public static final int BIT_LIQUID_INTERACTION = 1 << 1;
+    public static final int BIT_FILLING_FLUID = 1 << 2;
 
     private FillingHandshake() {
     }
 
     /** {@return the capability bit mask for the given config values} */
     public static int bits(boolean fillingEnabled, boolean liquidInteraction) {
+        return bits(fillingEnabled, liquidInteraction, true);
+    }
+
+    public static int bits(boolean fillingEnabled, boolean liquidInteraction, boolean fillingFluidState) {
         int bits = 0;
         if (fillingEnabled) {
             bits |= BIT_FILLING_ENABLED;
         }
         if (liquidInteraction) {
             bits |= BIT_LIQUID_INTERACTION;
+        }
+        if (fillingEnabled && fillingFluidState) {
+            bits |= BIT_FILLING_FLUID;
         }
         return bits;
     }
@@ -53,10 +61,16 @@ public final class FillingHandshake {
         return (bits & BIT_LIQUID_INTERACTION) != 0;
     }
 
+    /** {@return whether the mask announces the FluidState exposure} */
+    public static boolean hasFillingFluid(int bits) {
+        return (bits & BIT_FILLING_FLUID) != 0;
+    }
+
     /** {@return the bit mask for the current config} */
     public static int currentBits() {
         return bits(org.liquidphase.LiquidPhaseConfig.get().fillingEnabled,
-            org.liquidphase.LiquidPhaseConfig.get().liquidInteraction);
+            org.liquidphase.LiquidPhaseConfig.get().liquidInteraction,
+            org.liquidphase.LiquidPhaseConfig.get().fillingFluidState);
     }
 
     /**

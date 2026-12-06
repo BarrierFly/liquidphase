@@ -869,7 +869,7 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 
 `-Dliquidphase.selftest=true`（或环境变量 `LIQUIDPHASE_SELFTEST=true`）启动服务端会在
 `ServerLifecycleEvents.SERVER_STARTED` 跑 `selftest/FillingSelfTest`，断言数为
-**实测 0.3.0：1.19.4/1.20.1/1.21.1 = 668、1.21.10 = 667、1.21.11 = 666、26.3 = 665，全部 0 failed**。
+**实测 0.3.0：1.19.4/1.20.1/1.21.1 = 669、1.21.10 = 668、1.21.11 = 667、26.3 = 666，全部 0 failed**。
 0.3.0 新增**填充流体出口**回归：登记/354 状态数、旁路表 348 值双射、坐标入口与
 `FillingFluids.stateAt` 同实例、方块状态入口维持空、`isEmpty`/`hasFilling`/`isWater` 合同、
 容器接口接受/写入、`removeBlock` 自动实体化、`fillingFluidState` 门控、自检示例流体扩展契约、
