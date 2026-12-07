@@ -3,9 +3,11 @@ package org.liquidphase.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.renderer.v1.Renderer;
 import net.fabricmc.fabric.api.renderer.v1.mesh.MutableMesh;
 import net.fabricmc.fabric.api.renderer.v1.model.FabricBlockStateModel;
@@ -41,8 +43,11 @@ import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.filling.FillingHelper;
+import org.liquidphase.filling.FillingStorage;
 import org.liquidphase.filling.FillingTargeting;
 import org.liquidphase.redstone.RedstoneBlocks;
+import org.liquidphase.sync.FillingExtraClientSync;
+import org.liquidphase.sync.FillingExtraSync;
 
 /**
  * 客户端渲染回归：含红石填充的**栅栏**必须真的画得出来。
@@ -124,6 +129,12 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                     failures.add(line);
                 }
             }
+            for (String line : context.computeOnClient(client -> inspectLockedRepeater(client, bright))) {
+                LiquidPhase.LOGGER.info("[gametest] {}", line);
+                if (line.contains("FAIL")) {
+                    failures.add(line);
+                }
+            }
             for (String line : context.computeOnClient(client -> inspectOverlay(client, bright))) {
                 LiquidPhase.LOGGER.info("[gametest] {}", line);
                 if (line.contains("FAIL")) {
@@ -141,6 +152,20 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             // （gameMode.startDestroyBlock → 预测 + 网络包 + 服务端权威移除）拆掉三种填充，
             // 断言数据正确之后该 section 的最终网格已经按新数据重建（覆盖层不再是旧的）。
             for (String line : runMiningRemovalRegression(context, sp, bright)) {
+                LiquidPhase.LOGGER.info("[gametest] {}", line);
+                if (line.contains("FAIL")) {
+                    failures.add(line);
+                }
+            }
+
+            // 场景七（0.3.0）：旁路表区块回包 REPLACE 自愈 + requiresRender 补门。
+            for (String line : runChunkSnapshotRegression(context, sp, bright)) {
+                LiquidPhase.LOGGER.info("[gametest] {}", line);
+                if (line.contains("FAIL")) {
+                    failures.add(line);
+                }
+            }
+            for (String line : runRequiresRenderRegression(context, sp, bright.offset(116, 0, 4))) {
                 LiquidPhase.LOGGER.info("[gametest] {}", line);
                 if (line.contains("FAIL")) {
                     failures.add(line);
@@ -174,6 +199,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             // 下半楼梯上的中继器：杆/红条横跨台阶，用于人工复核逐像素落差。
             shot(context, sp, bright.offset(36, 0, 23), 2.2, 1.4, 3.0, 0.5, 0.8, 0.5,
                 "element_stair");
+            // 锁定中继器（z+25）：原版锁形（基岩锁条 + 固定杆）近景，便于人工复核。
+            shot(context, sp, bright.offset(36, 0, 25), 2.2, 1.4, 2.6, 0.5, 0.6, 0.5,
+                "element_locked");
             // 透明度分离：冰（半透明填充）落在下半砖上、黑曜石（不透明填充）落在玻璃板上。
             shot(context, sp, bright.offset(36, 0, 30), 2.0, 1.4, 2.6, 0.5, 0.6, 1.0,
                 "overlay_translucency");
@@ -368,6 +396,30 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         BlockPos observerPos = origin.offset(36, 0, 21);
         level.setBlockAndUpdate(observerPos.relative(net.minecraft.core.Direction.EAST),
             Blocks.STONE.defaultBlockState());
+
+        // 第 5/6 个：锁定 / 未锁定中继器对照（锁定显示原版锁形：基岩锁存条 + 固定杆）。
+        // 锁定由侧向二极管提供（原版 sideInputDiodesOnly=true 只认二极管）：
+        // 东侧中继器 FACING=EAST 时输出面朝 WEST，正对本格；先放填充再放侧向二极管，
+        // 放置时 onPlace 的 updateNeighborsInFront 会把本格条目刷成 locked=true。
+        // 与未锁定对照同为主机下半砖、同为未点亮（#unlit），便于逐贴图统计杆面数。
+        BlockPos lockedPos = origin.offset(36, 0, 25);
+        BlockPos plainPos = origin.offset(36, 0, 26);
+        for (BlockPos pos : new BlockPos[]{lockedPos, plainPos}) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlockAndUpdate(pos.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+                }
+            }
+            level.setBlockAndUpdate(pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
+        }
+        ElementBlocks.place(level, lockedPos, level.getBlockState(lockedPos),
+            org.liquidphase.filling.FillingExtra.Kind.REPEATER, Direction.NORTH);
+        ElementBlocks.place(level, plainPos, level.getBlockState(plainPos),
+            org.liquidphase.filling.FillingExtra.Kind.REPEATER, Direction.NORTH);
+        level.setBlockAndUpdate(lockedPos.east().below(), Blocks.SMOOTH_STONE.defaultBlockState());
+        level.setBlockAndUpdate(lockedPos.east(), Blocks.REPEATER.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.EAST)
+            .setValue(BlockStateProperties.POWERED, true));
     }
 
     /**
@@ -630,6 +682,105 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 out.add("element z=%d FAIL element geometry escapes the block (maxY=%.4f)"
                     .formatted(20 + i, maxY[0]));
             }
+        }
+        return out;
+    }
+
+    /**
+     * 锁定中继器视觉回归（0.3.0）：锁定变体必须是原版锁形——基岩锁存条（#lock）+ 固定杆，
+     * 活动杆被锁条替换；未锁定变体仍是两根杆、没有锁存条。
+     * <p>
+     * 直接对客户端烘焙模型 {@code emitQuads} 并按贴图统计：{@code redstone_torch}（杆/光晕）
+     * 与 {@code bedrock}（锁条）。两组同为未点亮（#unlit），未锁定版的杆面数应正好是锁定版的
+     * 2 倍——这条能直接抓住"locked 又变回两根杆"的回归。
+     */
+    private static List<String> inspectLockedRepeater(Minecraft mc, BlockPos origin) {
+        List<String> out = new ArrayList<>();
+        BlockModelShaper shaper = mc.getBlockRenderer().getBlockModelShaper();
+        TextureAtlas atlas = (TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        SpriteFinder spriteFinder = atlas instanceof FabricSpriteAtlasTexture fabricAtlas
+            ? fabricAtlas.spriteFinder() : null;
+        if (spriteFinder == null) {
+            out.add("locked-repeater FAIL no sprite finder");
+            return out;
+        }
+        MutableMesh mesh = Renderer.get().mutableMesh();
+        BlockPos lockedPos = origin.offset(36, 0, 25);
+        BlockPos plainPos = origin.offset(36, 0, 26);
+        int[] lockedTorch = {0};
+        int[] lockedBedrock = {0};
+        int[] plainTorch = {0};
+        int[] plainBedrock = {0};
+        double[] minY = {Double.MAX_VALUE};
+        double[] maxY = {-Double.MAX_VALUE};
+        List<String> lockedSprites = new ArrayList<>();
+        for (int which = 0; which < 2; which++) {
+            BlockPos pos = which == 0 ? lockedPos : plainPos;
+            BlockState state = mc.level.getBlockState(pos);
+            int extra = FillingExtras.get(mc.level, pos);
+            out.add("locked-repeater %s pos=%s extra=%s".formatted(
+                which == 0 ? "locked" : "plain", pos, FillingExtra.describe(extra)));
+            if (which == 0 && (!FillingExtra.isElement(extra) || !FillingExtra.locked(extra))) {
+                out.add("locked-repeater locked FAIL entry is not locked (got "
+                    + FillingExtra.describe(extra) + ")");
+            }
+            BlockStateModel model = shaper.getBlockModel(state);
+            mesh.clear();
+            ((FabricBlockStateModel) model).emitQuads(mesh.emitter(), mc.level, pos, state,
+                RandomSource.create(), direction -> false);
+            final int side = which;
+            mesh.forEachMutable(quad -> {
+                TextureAtlasSprite sprite = spriteFinder.find(quad);
+                String name = sprite == null ? "" : sprite.contents().name().toString();
+                boolean torch = name.contains("redstone_torch");
+                boolean bedrock = name.contains("bedrock");
+                if (side == 0) {
+                    if (!lockedSprites.contains(name)) {
+                        lockedSprites.add(name);
+                    }
+                    if (torch) {
+                        lockedTorch[0]++;
+                    }
+                    if (bedrock) {
+                        lockedBedrock[0]++;
+                    }
+                    if (torch || bedrock) {
+                        for (int v = 0; v < 4; v++) {
+                            minY[0] = Math.min(minY[0], quad.y(v));
+                            maxY[0] = Math.max(maxY[0], quad.y(v));
+                        }
+                    }
+                } else {
+                    if (torch) {
+                        plainTorch[0]++;
+                    }
+                    if (bedrock) {
+                        plainBedrock[0]++;
+                    }
+                }
+            });
+        }
+        out.add("locked-repeater locked torchQuads=%d bedrockQuads=%d y=[%.4f,%.4f] sprites=%s"
+            .formatted(lockedTorch[0], lockedBedrock[0], minY[0], maxY[0], lockedSprites));
+        out.add("locked-repeater plain torchQuads=%d bedrockQuads=%d"
+            .formatted(plainTorch[0], plainBedrock[0]));
+        if (lockedBedrock[0] == 0) {
+            out.add("locked-repeater locked FAIL no bedrock lock bar quad emitted");
+        }
+        if (lockedTorch[0] == 0) {
+            out.add("locked-repeater locked FAIL no fixed torch quad emitted");
+        }
+        if (plainBedrock[0] != 0) {
+            out.add("locked-repeater plain FAIL unlocked repeater rendered a lock bar");
+        }
+        // 同为未点亮：未锁定两根杆、锁定只剩固定杆 → 杆面数正好一半（活动杆被锁条替换）。
+        if (lockedTorch[0] <= 0 || plainTorch[0] != 2 * lockedTorch[0]) {
+            out.add("locked-repeater FAIL movable torch not replaced by the lock bar (locked="
+                + lockedTorch[0] + ", plain=" + plainTorch[0] + ")");
+        }
+        if (minY[0] < 0.5 - SHELL_SLACK || maxY[0] > 1.0 + SHELL_SLACK) {
+            out.add("locked-repeater FAIL lock bar/torch not on the host top surface (y=[%.4f,%.4f])"
+                .formatted(minY[0], maxY[0]));
         }
         return out;
     }
@@ -1019,6 +1170,240 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         context.waitTicks(4);
         LiquidPhase.LOGGER.info("[gametest] table-only bypass write re-rendered its section (markDirty ok)");
         return null;
+    }
+
+    // ------------------------------------------------------------------
+    // 场景七（0.3.0）：旁路表区块回包 REPLACE 自愈 + requiresRender 补门
+    // ------------------------------------------------------------------
+
+    /**
+     * 区块回包 REPLACE 自愈回归：客户端本地残留一条服务端不存在的旁路条目，
+     * 一次权威空区块回包必须把它清掉，**并且**因为被清除的位置也被标脏，section 会重画到
+     * "没有残留外壳"的状态。
+     * <p>
+     * 有效性依赖 §双端同步 记录的顺序不变量：回包是完整快照、与 extra_update 同一条有序连接、
+     * 构建与写表都在服务端主线程。这里直接投递与 {@code sendChunk} 完全相同口径的
+     * {@link FillingExtraSync.ChunkPayload}（而不是调私有方法），走真实客户端接收器。
+     * <p>
+     * 对照组：同一机制下的正常回包仍必须把服务端条目填进客户端（基本同步不回归）。
+     */
+    private static List<String> runChunkSnapshotRegression(ClientGameTestContext context,
+            TestSingleplayerContext sp, BlockPos origin) {
+        List<String> out = new ArrayList<>();
+        BlockPos stalePos = origin.offset(84, 0, 4);
+        BlockPos normalPos = origin.offset(100, 0, 4);
+
+        sp.getServer().runOnServer(server -> {
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (level == null) {
+                return;
+            }
+            for (BlockPos pos : new BlockPos[]{stalePos, normalPos}) {
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        level.setBlockAndUpdate(pos.offset(dx, -1, dz),
+                            Blocks.SMOOTH_STONE.defaultBlockState());
+                    }
+                }
+                level.setBlockAndUpdate(pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
+                FillingExtras.storage(level).put(pos, FillingExtra.EMPTY);
+            }
+            // normalPos 用 raw 写入（不广播 extra_update）：客户端只能从区块回包学到它。
+            FillingExtras.storage(level).put(normalPos, FillingExtra.redstone(4));
+        });
+        context.waitTicks(3);
+        aimDownAt(context, sp, stalePos);
+        context.waitFor(client ->
+            client.level.getBlockState(stalePos).getBlock() == Blocks.SMOOTH_STONE_SLAB, 100);
+
+        // 先投递一次权威空快照，排空"区块加载时自己发的请求"的在途回包（同一条有序连接）。
+        // 用一个临时客户端标记 + 等待它被清掉来确认回包已真正处理；否则 waitFor 会在
+        // "本来就是空"的瞬间直接返回，后续注入的残留又会被在途空包洗掉。
+        context.runOnClient(client -> FillingExtras.storage(client.level).put(stalePos, FillingExtra.redstone(5)));
+        sendChunkSnapshot(sp, stalePos);
+        context.waitFor(client -> FillingExtra.isEmpty(FillingExtras.get(client.level, stalePos)), 100);
+        if (!context.computeOnClient(client ->
+                FillingExtra.isEmpty(FillingExtras.get(client.level, stalePos)))) {
+            out.add("chunk-replace FAIL authoritative snapshot did not clear the drain marker");
+            return out;
+        }
+
+        // 注入客户端本地残留（服务端不知道），并标脏：外壳应真的出现在网格里。
+        context.runOnClient(client -> {
+            FillingExtras.storage(client.level).put(stalePos, FillingExtra.redstone(5));
+            FillingExtraClientSync.markDirty(stalePos);
+        });
+        context.waitTicks(4);
+        sp.getClientWorld().waitForChunksRender();
+        int shellQuads = context.computeOnClient(client ->
+            countSpriteQuads(client, stalePos, "redstone_filling"));
+        long node = SectionPos.asLong(stalePos);
+        SectionMesh before = awaitStableMesh(context, node, 100);
+        int countBefore = before == null ? -1 : meshIndexCount(before);
+        if (before == null || countBefore < 0 || shellQuads <= 0) {
+            out.add("chunk-replace FAIL stale entry setup invalid (mesh=" + (before != null)
+                + ", indexCount=" + countBefore + ", shellQuads=" + shellQuads + ")");
+            return out;
+        }
+        out.add("chunk-replace before: meshIndexCount=" + countBefore + " shellQuads=" + shellQuads);
+
+        // 权威空快照：REPLACE 必须清掉本地残留，并因被清除位置标脏而重画网格。
+        sendChunkSnapshot(sp, stalePos);
+        context.waitFor(client -> FillingExtra.isEmpty(FillingExtras.get(client.level, stalePos)), 100);
+        if (!context.computeOnClient(client ->
+                FillingExtra.isEmpty(FillingExtras.get(client.level, stalePos)))) {
+            out.add("chunk-replace FAIL stale entry survived the authoritative empty chunk reply");
+            return out;
+        }
+        SectionMesh after = awaitRebuiltMesh(context, node, before, 100);
+        int countAfter = meshIndexCount(after);
+        out.add("chunk-replace after: sameMesh=" + (after == before) + " meshIndexCount=" + countAfter);
+        if (after == before) {
+            out.add("chunk-replace FAIL removed positions were not marked dirty (section never rebuilt)");
+            return out;
+        }
+        if (countBefore == countAfter) {
+            out.add("chunk-replace FAIL rebuilt mesh still contains the stale shell (indexCount unchanged "
+                + countAfter + ")");
+        }
+        context.runOnClient(client -> client.levelRenderer.setSectionDirtyWithNeighbors(
+            stalePos.getX() >> 4, stalePos.getY() >> 4, stalePos.getZ() >> 4));
+        SectionMesh forced = awaitRebuiltMesh(context, node, after, 100);
+        int countForced = meshIndexCount(forced);
+        if (countForced != countAfter) {
+            out.add("chunk-replace FAIL mesh did not converge to current data (final=" + countAfter
+                + ", forced=" + countForced + ")");
+        } else {
+            out.add("chunk-replace OK authoritative empty reply cleared the stale entry and rebuilt the mesh");
+        }
+
+        // 对照组：正常回包仍能把服务端条目填进客户端（基本同步不回归）。
+        context.runOnClient(client -> FillingExtras.storage(client.level).put(normalPos, FillingExtra.EMPTY));
+        sendChunkSnapshot(sp, normalPos);
+        context.waitFor(client -> FillingExtra.isRedstone(FillingExtras.get(client.level, normalPos)), 100);
+        int normalExtra = context.computeOnClient(client -> FillingExtras.get(client.level, normalPos));
+        if (FillingExtra.isRedstone(normalExtra) && FillingExtra.power(normalExtra) == 4) {
+            out.add("chunk-replace OK normal chunk reply populated the client table");
+        } else {
+            out.add("chunk-replace FAIL normal chunk reply did not populate the table (got "
+                + FillingExtra.describe(normalExtra) + ")");
+        }
+        return out;
+    }
+
+    /**
+     * requiresRender 补门回归：一次**不带 UPDATE_CLIENTS(2)、不带 UPDATE_IMMEDIATE(8)** 的
+     * 客户端 filling-only 写入走 {@code Level.setBlock(pos, state, 16)}。这条写入不会被
+     * {@code FillingPlacementMixin} 的客户端改写门接管（只改写预测写入），状态被直接写入；
+     * 但 {@code Level.setBlock} 仍会调 {@code setBlocksDirty → LevelRenderer.setBlockDirty(old,new)}，
+     * 由 {@code ModelManager.requiresRender} 决定是否重画。
+     * <p>
+     * 同一宿主的所有 {@code filling} 状态共用一个 model group、fluid state 也不变，所以没有
+     * {@code FillingRequiresRenderMixin} 时返回 false、section 永不重画；本断言会超时失败。
+     */
+    private static List<String> runRequiresRenderRegression(ClientGameTestContext context,
+            TestSingleplayerContext sp, BlockPos pos) {
+        List<String> out = new ArrayList<>();
+        sp.getServer().runOnServer(server -> {
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (level == null) {
+                return;
+            }
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlockAndUpdate(pos.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+                }
+            }
+            level.setBlockAndUpdate(pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
+            FillingExtras.set(level, pos, FillingExtra.EMPTY);
+        });
+        context.waitTicks(3);
+        aimDownAt(context, sp, pos);
+        context.waitFor(client ->
+            client.level.getBlockState(pos).getBlock() == Blocks.SMOOTH_STONE_SLAB, 100);
+        long node = SectionPos.asLong(pos);
+        SectionMesh before = awaitStableMesh(context, node, 100);
+        if (before == null) {
+            out.add("requires-render FAIL target section not visible");
+            return out;
+        }
+        context.runOnClient(client -> {
+            BlockState old = client.level.getBlockState(pos);
+            client.level.setBlock(pos, FillingHelper.withFilling(old, Filling.ICE), 16);
+        });
+        boolean applied = context.computeOnClient(client ->
+            FillingHelper.getFilling(client.level.getBlockState(pos)) == Filling.ICE);
+        if (!applied) {
+            out.add("requires-render FAIL client flags=16 write did not apply filling=ice");
+            return out;
+        }
+        SectionMesh after = awaitRebuiltMesh(context, node, before, 100);
+        out.add("requires-render flags=16 filling-only write: meshRebuilt=" + (after != before));
+        if (after == before) {
+            out.add("requires-render FAIL filling-only change did not mark the section dirty "
+                + "(requiresRender returned false)");
+        }
+        // 还原客户端状态（同样是 direct write），不影响后续截图。
+        context.runOnClient(client -> {
+            client.level.setBlock(pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), 16);
+            FillingExtraClientSync.markDirty(pos);
+        });
+        context.waitTicks(3);
+        return out;
+    }
+
+    /** {@return 该格烘焙模型发出的、贴图名包含 needle 的 quad 数} */
+    private static int countSpriteQuads(Minecraft mc, BlockPos pos, String needle) {
+        BlockModelShaper shaper = mc.getBlockRenderer().getBlockModelShaper();
+        TextureAtlas atlas = (TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        SpriteFinder spriteFinder = atlas instanceof FabricSpriteAtlasTexture fabricAtlas
+            ? fabricAtlas.spriteFinder() : null;
+        if (spriteFinder == null) {
+            return -1;
+        }
+        BlockState state = mc.level.getBlockState(pos);
+        BlockStateModel model = shaper.getBlockModel(state);
+        MutableMesh mesh = Renderer.get().mutableMesh();
+        int[] count = {0};
+        mesh.clear();
+        ((FabricBlockStateModel) model).emitQuads(mesh.emitter(), mc.level, pos, state,
+            RandomSource.create(), direction -> false);
+        mesh.forEachMutable(quad -> {
+            TextureAtlasSprite sprite = spriteFinder.find(quad);
+            String name = sprite == null ? "" : sprite.contents().name().toString();
+            if (name.contains(needle)) {
+                count[0]++;
+            }
+        });
+        return count[0];
+    }
+
+    /** 用与 {@code FillingExtraSync.sendChunk} 相同口径把该格的区块快照发给客户端。 */
+    private static void sendChunkSnapshot(TestSingleplayerContext sp, BlockPos pos) {
+        sp.getServer().runOnServer(server -> {
+            ServerPlayer player = server.getPlayerList().getPlayers().isEmpty()
+                ? null : server.getPlayerList().getPlayers().get(0);
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (player == null || level == null) {
+                return;
+            }
+            int chunkX = pos.getX() >> 4;
+            int chunkZ = pos.getZ() >> 4;
+            Long2IntMap cells = FillingExtras.storage(level).chunk(FillingStorage.chunkKey(pos));
+            int size = cells == null ? 0 : cells.size();
+            long[] positions = new long[size];
+            int[] values = new int[size];
+            if (cells != null) {
+                int index = 0;
+                for (Long2IntMap.Entry entry : cells.long2IntEntrySet()) {
+                    positions[index] = entry.getLongKey();
+                    values[index] = entry.getIntValue();
+                    index++;
+                }
+            }
+            ServerPlayNetworking.send(player, new FillingExtraSync.ChunkPayload(
+                chunkX, chunkZ, positions, values));
+        });
     }
 
     private static SectionRenderDispatcher.RenderSection findSection(Minecraft client, long sectionNode) {

@@ -236,7 +236,8 @@ for ver, jar in jars():
         if len(shell_textures) != len(list(SHELL_POWERS)):
             shell_gaps.append('power textures not all distinct')
 
-        # 元件子模型/贴图：33 个模型 + 7 份裁切贴图；中继器/比较器无底板/锁存条，
+        # 元件子模型/贴图：33 个模型 + 7 份裁切贴图；中继器/比较器无底板，
+        # 未锁定中继器无锁存条、锁定中继器带原版基岩锁存条（固定杆 + 锁条）；
         # 侦测器只有五官/输出口两块双面平面（朝外 + 朝内两个面）。
         element_gaps = []
         element_models = (
@@ -266,6 +267,19 @@ for ver, jar in jars():
                        (b'smooth_stone', b'#slab', b'#lock', b'bedrock', b'"cullface"')):
                     element_gaps.append(model + ' still has base/lock/cullface')
                 if b'element_repeater_bar' not in data and b'element_comparator_bar' not in data:
+                    element_gaps.append(model + ' misses the red bar')
+        # 锁定中继器还原原版锁形：必须带基岩锁存条 + 固定杆，且仍无底板/剔除面。
+        for model in ('element_repeater_1tick_locked', 'element_repeater_1tick_on_locked'):
+            path = 'assets/liquidphase/models/block/%s.json' % model
+            if path in names:
+                data = z.read(path)
+                if any(marker in data for marker in (b'smooth_stone', b'#slab', b'"cullface"')):
+                    element_gaps.append(model + ' still has base/cullface')
+                if b'#lock' not in data or b'bedrock' not in data:
+                    element_gaps.append(model + ' misses the vanilla bedrock lock bar')
+                if b'#lit' not in data and b'#unlit' not in data:
+                    element_gaps.append(model + ' misses the fixed torch')
+                if b'element_repeater_bar' not in data:
                     element_gaps.append(model + ' misses the red bar')
         for face, opposite in (('', 'south'), ('_south', 'north'), ('_east', 'west'),
                                ('_west', 'east'), ('_up', 'down'), ('_down', 'up')):
@@ -299,6 +313,12 @@ for ver, jar in jars():
             missing_markers.append('layer mixin config not wired')
         if ver not in LAYER_MARKER_VERSIONS and layer_wired:
             missing_markers.append('layer mixin config wired on 26.3')
+        # 材料填充 filling-only 状态变化的重画门必须常驻接线（六版本同一目标）。
+        base_mixins = json.loads(z.read('liquidphase.mixins.json'))
+        if 'client.FillingRequiresRenderMixin' not in (base_mixins.get('client') or []):
+            missing_markers.append('FillingRequiresRenderMixin not wired in liquidphase.mixins.json')
+        if 'org/liquidphase/mixin/client/FillingRequiresRenderMixin.class' not in names:
+            missing_markers.append('FillingRequiresRenderMixin class missing')
 
         # 方案 C：**每一个**被本 mod 改写过的 blockstate 都必须有一条无条件的
         # `liquidphase:block/dynamic` part（红石外壳/元件填充的几何由它按坐标发射）。

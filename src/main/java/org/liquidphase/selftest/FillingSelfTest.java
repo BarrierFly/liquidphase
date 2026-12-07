@@ -1771,18 +1771,35 @@ public final class FillingSelfTest {
             assertTrue("element texture " + name + " is shipped",
                 liquidphase$exists("/assets/liquidphase/textures/block/" + name + ".png"));
         }
-        // locked 只做逻辑锁定（AGENTS §7）：几何必须与未锁定版完全一致（两根杆 + 光晕都在）。
-        // 原版 _locked 模型把活动杆替换成基岩锁存条，不能用作几何来源。
+        // locked 还原原版锁形（用户要求）：以原版 _locked 模型为来源——保留固定杆（z=2..4）
+        // 与基岩锁存条（z=6..8，替换活动杆）；未锁定变体仍只有两根杆、不含锁存条。
         for (int delay = 1; delay <= 4; delay++) {
             for (boolean powered : new boolean[]{false, true}) {
                 String base = "element_repeater_" + delay + "tick" + (powered ? "_on" : "");
                 String unlocked = liquidphase$resource("/assets/liquidphase/models/block/" + base + ".json");
                 String locked = liquidphase$resource(
                     "/assets/liquidphase/models/block/" + base + "_locked.json");
-                assertTrue("locked repeater " + base + " is visually identical to unlocked (logic-only lock)",
-                    unlocked != null && unlocked.equals(locked));
+                String torch = powered ? "#lit" : "#unlit";
+                assertTrue("unlocked repeater " + base + " renders no lock bar",
+                    unlocked != null && !unlocked.contains("#lock") && !unlocked.contains("bedrock"));
+                assertTrue("locked repeater " + base + " renders the vanilla bedrock lock bar",
+                    locked != null && locked.contains("#lock") && locked.contains("bedrock"));
+                assertTrue("locked repeater " + base + " has no smooth-stone base or cullface",
+                    locked != null && !locked.contains("smooth_stone") && !locked.contains("#slab")
+                        && !locked.contains("\"cullface\""));
+                // 固定杆保留、活动杆被锁存条替换：未锁定版正好是锁定版的 2 倍（两根杆 vs 一根杆）。
+                int unlockedTorchFaces = liquidphase$countFaceTexture(unlocked, torch);
+                int lockedTorchFaces = liquidphase$countFaceTexture(locked, torch);
+                assertTrue("locked repeater " + base
+                        + " keeps only the fixed torch (unlocked=" + unlockedTorchFaces
+                        + ", locked=" + lockedTorchFaces + ")",
+                    lockedTorchFaces > 0 && unlockedTorchFaces == 2 * lockedTorchFaces);
             }
         }
+        // requiresRender 客户端 mixin 必须在常驻的 mixin 配置里接线（否则材料填充状态变化不重画）。
+        String mixinConfig = liquidphase$resource("/liquidphase.mixins.json");
+        assertTrue("FillingRequiresRenderMixin is wired into liquidphase.mixins.json client array",
+            mixinConfig != null && mixinConfig.contains("client.FillingRequiresRenderMixin"));
         // 侦测器 6 个朝向 × on/off 全部预烘焙：每个只有"正面五官"和"背面输出口"两块双面平面，
         // 平面在对应方块边界外侧 0.01（不会被宿主侧脸挡住），朝外 + 朝内两个面都发。
         String[][] facings = {

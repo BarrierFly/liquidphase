@@ -59,7 +59,8 @@
   "client": [
     "ClientLiquidMineMixin",
     "EntityPickMixin",
-    "client.FillingLoaderMixin"
+    "client.FillingLoaderMixin",
+    "client.FillingRequiresRenderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

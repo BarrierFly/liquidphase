@@ -1,5 +1,6 @@
 package org.liquidphase.sync;
 
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.minecraft.client.Minecraft;
@@ -134,18 +135,28 @@ public final class FillingExtraClientSync {
             return;
         }
         long chunkKey = FillingStorage.chunkKey(chunkX << 4, chunkZ << 4);
-        // **合并**而不是整块替换：区块请求的回包可能比之后的单格更新更晚到达
-        // （请求在区块加载时发出，场景/其它玩家在回包到达前又写了表），整块替换会把
-        // 新数据抹掉。删除只会通过额外的 extra_update(0) 广播，不会依赖这里的"清空"。
+        // **整块替换**（REPLACE），不是合并：回包是服务端该区块**完整**的权威快照
+        // （空区块也会回空表）。有效性依赖三条不变量：
+        //   1) 快照构建（sendChunk）与所有写表/广播都在服务端主线程；
+        //   2) extra_chunk 与 extra_update 是同一条 TCP 有序连接上的 S2C play 包；
+        //   3) 比快照新的写入一定在快照之后发生 ⇒ extra_update 也在回包之后发送、之后到达。
+        // 因此客户端把本地表整块换成本次快照，不会抹掉"更新"的数据；而客户端本地残留
+        // （服务端不存在的条目）会随空表/缺项被清掉——这是自愈，不再依赖 extra_update(0)。
+        // ⚠️ 若将来引入跨线程写表或延迟回包（非主线程构建/发送），这条不变量不再成立，
+        // 必须重新评估 REPLACE。
         Long2IntOpenHashMap cells = new Long2IntOpenHashMap(positions.length);
-        var existing = storage.chunk(chunkKey);
-        if (existing != null) {
-            cells.putAll(existing);
-        }
         for (int i = 0; i < positions.length; i++) {
             cells.put(positions[i], values[i]);
         }
+        Long2IntMap previous = storage.chunk(chunkKey);
         storage.replaceChunk(chunkKey, cells);
+        // REPLACE 会把回包里**不存在**的旧条目清掉：这些被清除的位置也必须标脏，
+        // 否则已构建的 section 会继续显示残留的外壳/覆盖层（reload 回包也走这里）。
+        if (previous != null) {
+            for (long position : previous.keySet()) {
+                markDirty(BlockPos.of(position));
+            }
+        }
         for (long position : positions) {
             markDirty(BlockPos.of(position));
         }

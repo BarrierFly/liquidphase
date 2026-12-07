@@ -5,9 +5,9 @@
 
 - ``element_repeater_<1..4>tick[_on][_locked].json``
   仅中继器的**杆**（红石火把，含点亮光晕）与**红条**（顶面贴图里的红色条带）；
-  原版 2px 平滑石底板、锁存条都不渲染。``_locked`` 只做逻辑锁定：几何一律取
-  **未锁定**版（两根杆 + 光晕），与未锁定版完全一致——原版 ``_locked`` 模型把
-  活动杆替换成基岩锁存条，不能用作几何来源。
+  原版 2px 平滑石底板不渲染。锁定态（``_locked``）**忠实还原原版锁形**：以原版
+  ``_locked`` 模型为来源——保留固定杆（z=2..4 的不动火把）与基岩锁存条（``#lock``，
+  z=6..8，替换原来的活动杆），不生成活动杆。未锁定态仍是两根杆 + 光晕。
 - ``element_comparator[_on][_subtract].json``
   同上：三根杆 + 红条，无底板。
 - ``element_observer[_<facing>][_on].json``（6 朝向 × on/off）
@@ -368,13 +368,14 @@ def bar_cells(texture_name):
 # 元件模型
 # ----------------------------------------------------------------------
 
-def keep_rod_element(element):
+def keep_rod_element(element, keep_lock):
     faces = element.get("faces") or {}
     textures = {face.get("texture") for face in faces.values()}
     if "#slab" in textures or "#top" in textures:
         return False
     if "#lock" in textures:
-        return False
+        # 锁存条只在 locked 变体保留（原版把活动杆换成它）；未锁定变体的来源里没有它。
+        return keep_lock
     return bool(textures)
 
 
@@ -387,17 +388,17 @@ def translate_down(element, pixels=2.0):
     return out
 
 
-def element_model(zf, vanilla_id, out_id, bar_texture, out_dir):
+def element_model(zf, vanilla_id, out_id, bar_texture, out_dir, keep_lock):
     textures, elements = resolve(zf, vanilla_id)
-    kept = [translate_down(element) for element in elements if keep_rod_element(element)]
+    kept = [translate_down(element) for element in elements if keep_rod_element(element, keep_lock)]
     if not kept:
         raise SystemExit("no rod elements left in " + vanilla_id)
     split = []
     for element in kept:
         split.extend(split_element(element))
-    # 模型贴图：只保留杆需要的原版贴图，加上红条贴图。
+    # 模型贴图：只保留杆/锁存条需要的原版贴图，加上红条贴图。
     model_textures = {}
-    for key in ("particle", "unlit", "lit", "torch"):
+    for key in ("particle", "unlit", "lit", "torch", "lock"):
         if key in textures:
             model_textures[key] = textures[key]
     model_textures["bar"] = "liquidphase:block/" + bar_texture
@@ -515,18 +516,19 @@ def main():
         make_bar_assets(zf, out_dir, "comparator", "element_comparator_bar")
         make_bar_assets(zf, out_dir, "comparator_on", "element_comparator_bar_on")
 
-        # 中继器：4 延迟 × (off/on) × (unlocked/locked)。锁存条不渲染，locked 只是逻辑状态：
-        # 几何一律取未锁定版（两根杆 + 光晕）。原版 _locked 模型把活动杆替换成基岩锁存条，
-        # 用它做来源会丢掉活动杆，违背"locked 无视觉变化"的口径。
+        # 中继器：4 延迟 × (off/on) × (unlocked/locked)。
+        # 未锁定：来源取原版未锁定模型（两根杆 + 光晕）。
+        # 锁定：来源取原版 _locked 模型——固定杆（z=2..4）+ 基岩锁存条（z=6..8，替换活动杆），
+        # 忠实还原原版锁形；锁存条与杆一样按 1/16 列切开、逐列抬升。
         for delay in range(1, 5):
             for powered in (False, True):
                 for locked in (False, True):
-                    vanilla = "minecraft:block/repeater_%dtick%s" % (
-                        delay, "_on" if powered else "")
+                    vanilla = "minecraft:block/repeater_%dtick%s%s" % (
+                        delay, "_on" if powered else "", "_locked" if locked else "")
                     out_id = "element_repeater_%dtick%s%s" % (
                         delay, "_on" if powered else "", "_locked" if locked else "")
                     bar = "element_repeater_bar_on" if powered else "element_repeater_bar"
-                    written.append(element_model(zf, vanilla, out_id, bar, out_dir))
+                    written.append(element_model(zf, vanilla, out_id, bar, out_dir, locked))
         # 比较器
         for powered in (False, True):
             for subtract in (False, True):
@@ -535,7 +537,7 @@ def main():
                 out_id = "element_comparator%s%s" % (
                     "_on" if powered else "", "_subtract" if subtract else "")
                 bar = "element_comparator_bar_on" if powered else "element_comparator_bar"
-                written.append(element_model(zf, vanilla, out_id, bar, out_dir))
+                written.append(element_model(zf, vanilla, out_id, bar, out_dir, False))
 
         # 侦测器：五官（正面中央面板）/ 输出口（背面中央端口）。
         # 区域取自原版贴图：正面 y=6..14、x=1..14；背面 y=5..10、x=5..10。

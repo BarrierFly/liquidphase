@@ -50,8 +50,9 @@
   覆盖层由动态模型按状态发射，每个面各自选渲染图层：冰/霜冰走半透明层、
   黑曜石走 cutout 层。
 - **渲染**：中继器/比较器只显示杆（红石火把，含点亮光晕）和红条，按
-  1/16 像素列逐列搭在宿主顶面（台阶上会有逐像素落差），不再画 2px 平滑石底板/锁存条，
-  locked 与未锁定外观完全一致；侦测器只显示"脸部"和输出口两块裁切平面
+  1/16 像素列逐列搭在宿主顶面（台阶上会有逐像素落差），不再画 2px 平滑石底板。
+  **中继器锁定态显示原版锁形**：活动杆被基岩锁条替换、固定杆保留（锁条同样逐列贴宿主顶面）；
+  未锁定态仍是两根杆。侦测器只显示"脸部"和输出口两块裁切平面
   （六朝向预烘焙、固定在方块内、画在宿主相应表面外侧一层、双面内外可见），
   不显示任何完整表面。
   **输入/输出按宿主相应面露出判定**：红石/中继器/比较器的输入/输出、中继器/比较器的侧向输入、
@@ -151,6 +152,10 @@
   不注册任何新方块；方块仍是原版楼梯/台阶/墙/栅栏。红石外壳与元件几何由动态模型按坐标
   发射，外壳亮度随功率变化。覆盖面口径仍是"运行时真的拿到 `filling` 属性的方块"，
   清单由 `tools/gen_filling_blocks.py` 从原版注册表推导，并用运行时注入数硬校验。
+- **旁路表同步是整块替换**：客户端按区块请求一次，服务端回该区块的完整权威快照，客户端
+  **整块替换**（不是合并）——本地残留会被自愈，被清除的位置也会标脏重画；单格变化仍走
+  `extra_update`。材料填充的 filling-only 状态变化同样会强制重画所属 section
+  （`ModelManager.requiresRender` 补门）。
 - **吸收按"可替换填充相"规则判定**：向宿主写材料填充相时只看**现有填充相**——
   空格 / 含水 / 含熔岩填充可替换（冰替换水=冻结、熔岩或黑曜石替换水、黑曜石覆盖熔岩填充），
   冰/霜冰/黑曜石填充不可替换、材料按不可放置处理。红石/元件条目走单独的
@@ -234,7 +239,8 @@
    留在原格（被覆盖/摧毁 → 弹出物品；被清空 → 按存活条件保留或掉落），红石/元件条目同样不随动。
    下落方块（钟乳石、脚手架等）在起点保留填充，实体本身被剥掉填充，落地后不再携带。
    粘性拉回/剩余清格时红石填充留对应功率红石线；元件在能存活时留下真实元件方块，否则掉物品。
-4. **中继器 `locked` 只做逻辑锁定**，不显示原版的锁形，locked 与未锁定外观完全一致。
+4. **中继器 `locked` 显示原版锁形**：活动杆被基岩锁条替换、固定杆保留；锁定逻辑本身不变，
+   这只是视觉，locked 不再与未锁定外观完全一致（未锁定仍是两根杆）。
 5. **1.19.4–1.21.11 所有填充宿主方块（所有状态）都走 CUTOUT**：红石外壳是透明底贴图，
    因此失去原版 SOLID 的 mipmap（视觉/性能取舍）；26.3 由贴图透明度自动推导。
    材料填充覆盖层**不受这条影响**：它由动态模型逐 quad 选图层（冰/霜冰 TRANSLUCENT、
@@ -245,7 +251,8 @@
 8. **`getRenderShape` 对全部填充宿主状态强制 `MODEL`**：红石/元件存在性在状态里看不出来。
    隐形宿主（barrier/light/告示牌）的 blockstate 模型本身没有 `elements`，不会凭空多出几何。
 9. 红石填充没有弱充能方块能力。
-10. **中继器/比较器只渲染杆与红条**：原版的 2px 平滑石底板、锁存条都不画。杆/红条按
+10. **中继器/比较器只渲染杆与红条**：原版的 2px 平滑石底板不画；中继器锁定态额外画原版
+    基岩锁条（替换活动杆、固定杆保留），未锁定态仍是两根杆。杆/红条/锁条按
     1/16 像素列各自贴在宿主顶面；在楼梯上，高半格那一侧的杆会随顶面升到方块顶面之上
     （这就是"每像素搭在相应最高处"的直接结果）。
 11. **侦测器只渲染 16×16 的五官与输出口**：六朝向预烘焙，位置固定在方块内、画在宿主
@@ -261,7 +268,7 @@
     - **侦测器不提供碰撞**（原版是整格碰撞），这是"元件贴在宿主表面"表示法的有意取舍；
       中继器/比较器同样不加碰撞。
     - **元件仍然只能放在有顶面空腔的宿主**（下半砖/下半楼梯等；整格方块/上半砖拒绝）。
-    - **中继器 `locked` 只做逻辑锁定**，不显示原版锁形（见第 4 条）。
+    - **中继器 `locked` 显示原版锁形**（基岩锁条 + 固定杆，见第 4 条；逻辑锁定本身不变）。
 15. **1.21.11 的 `TryFindLand`** 仍会把含填充格当作“有流体”而拒绝作为寻陆目标；
     26.3 已改用方块状态入口，不受影响。这是 AI 寻路的轻微差异，不影响玩家机制。
 
@@ -306,8 +313,10 @@ One block = the host block itself + at most one filling.
   (chests, signs, trapdoors, light blocks…) keep vanilla behaviour; a block in hand still places and an element in hand
   still assembles. Sneak right-click is unaffected.
   **Rendering narrowed to the spec**: repeaters/comparators draw only the rods (redstone torches, including the lit
-  glow) and the red bar, seated per 1/16-pixel column on the host top (stepped on stairs; no 2px smooth-stone base or
-  lock bar; locked variants look identical to unlocked). Observers draw only the 16×16 "face" and "output port" cutout
+  glow) and the red bar, seated per 1/16-pixel column on the host top (stepped on stairs; no 2px smooth-stone base).
+  A locked repeater shows the vanilla lock shape: the movable torch is replaced by the bedrock lock bar and the fixed
+  torch remains (the bar is seated on the host top per 1/16-pixel column too); unlocked variants keep both torches.
+  Observers draw only the 16×16 "face" and "output port" cutout
   planes (six facings pre-baked, fixed in the block, drawn 0.01 outside the host's corresponding surface, double-sided
   so they are visible from inside and outside), with no side/top/bottom faces.
   **I/O follows the host faces**: repeater/comparator input and output, comparator side inputs, repeater locking, and
@@ -377,6 +386,10 @@ Redstone power and element parameters do not occupy `filling` values; they live 
 Redstone-filling blocks are not guaranteed to match vanilla wire behaviour (no weak charging capability for example).
 The shell and element geometry are emitted by the dynamic model for **all** filling-capable hosts, including
 transparent ones (leaves, grates, glass panes, iron bars, ladders, chains).
+Side-table data is synced per chunk with a complete authoritative snapshot: the client **replaces** the whole chunk
+table (empty replies clear local residue) and removed positions are marked dirty; single-cell changes still use
+`extra_update`. Material-filling state changes force a section rebuild through a `ModelManager.requiresRender` hook
+(all filling states of a host share one model group, so vanilla would skip it).
 Initial power differs by direction — placing dust starts at power 0, while a host placed into a wire tile carries the
 wire's current power as its initial state — and the block then settles against its neighbours immediately, exactly
 like a freshly placed vanilla wire. Signals decay by 1 into neighbouring wires but stay at full power for lamps,
@@ -438,8 +451,9 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
    when the origin is cleared), and redstone/element entries likewise. On the pull path redstone leaves a wire at its
    power and elements stay as real blocks when they can survive, otherwise drop their item. Falling blocks (pointed
    dripstone, scaffolding, …) keep the filling at the origin and the falling state is stripped before it lands.
-4. **Repeater `locked` only implements the logical lock**, without the vanilla lock-bar visual; locked and unlocked
-   variants look identical.
+4. **Repeater `locked` shows the vanilla lock shape**: the movable torch is replaced by the bedrock lock bar while the
+   fixed torch remains; the locking logic itself is unchanged, so locked and unlocked no longer look identical
+   (unlocked keeps both torches).
 5. **On 1.19.4–1.21.11 every state of every filling host uses CUTOUT**: the redstone shell is a cutout texture, so
    vanilla SOLID mipmaps are lost (a visual/performance trade-off); 26.3 derives the layer from texture transparency.
    Material-filling overlays are **not affected**: the dynamic model picks their layer per quad (ice/frosted ice
@@ -451,9 +465,11 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
    in the state. Invisible hosts (barrier/light/signs) have no `elements` in their blockstate model, so no host geometry
    appears out of nowhere.
 9. The redstone filling has no weak-charging capability.
-10. **Repeaters/comparators draw only rods and the red bar**: the vanilla 2px smooth-stone base and the lock bar are
-    not drawn. Rods/bar are seated per 1/16-pixel column; on stairs the high-step side follows the surface and can
-    rise above the block top (a direct consequence of "every pixel rests on its own highest point").
+10. **Repeaters/comparators draw only rods and the red bar**: the vanilla 2px smooth-stone base is not drawn. A locked
+    repeater additionally draws the vanilla bedrock lock bar in place of the movable torch, while the fixed torch
+    remains; unlocked keeps both torches. Rods/bar/lock bar are seated per 1/16-pixel column; on stairs the high-step
+    side follows the surface and can rise above the block top (a direct consequence of "every pixel rests on its own
+    highest point").
 11. **Observers draw only the 16×16 face and output-port cutouts**: six facings are pre-baked, fixed in the block and
     drawn 0.01 outside the host's corresponding surface; the planes are double-sided (visible from inside and outside
     the block); no side/top/bottom faces. On strongly shaped hosts (stairs) the planes may overlap the host's exposed
@@ -471,7 +487,7 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
     - **Observers provide no collision** (vanilla is a full cube) — an intentional trade-off of the
       "element drawn on the host surface" representation; repeaters/comparators add no collision either.
     - **Elements still require a top-face cavity** in the host (bottom slabs/stairs yes; full blocks/top slabs no).
-    - **Repeater `locked` remains logic-only**, without the vanilla lock-bar visual (item 4).
+    - **Repeater `locked` shows the vanilla lock shape** (bedrock lock bar plus the fixed torch; item 4).
 
 ### Licence
 
