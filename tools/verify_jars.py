@@ -23,6 +23,8 @@ REQUIRED_MARKERS = {
     'org/liquidphase/sync/FillingHandshake.class': b'currentBits',
     'org/liquidphase/fluid/FillingFluids.class': b'hasFilling',
     'org/liquidphase/mixin/LevelFluidStateMixin.class': b'liquidphase$fillingFluidState',
+    # 0.3.0：客户端只改写本地预测写入；ack 还原/网络包不得被改写层二次吸收。
+    'org/liquidphase/mixin/FillingPlacementMixin.class': b'liquidphase$shouldRewrite',
     'org/liquidphase/command/FillingCommand.class': b'liquidphase',
 }
 
@@ -235,7 +237,7 @@ for ver, jar in jars():
             shell_gaps.append('power textures not all distinct')
 
         # 元件子模型/贴图：33 个模型 + 7 份裁切贴图；中继器/比较器无底板/锁存条，
-        # 侦测器只有五官/输出口两平面。
+        # 侦测器只有五官/输出口两块双面平面（朝外 + 朝内两个面）。
         element_gaps = []
         element_models = (
             ['element_repeater_%dtick%s%s' % (d, on, lock)
@@ -279,9 +281,11 @@ for ver, jar in jars():
                     continue
                 front = 'north' if face == '' else face[1:]
                 expected = [front, opposite]
-                if any(set(element.get('faces') or {}) != {expected_face}
+                opposite_of = {'north': 'south', 'south': 'north', 'east': 'west',
+                               'west': 'east', 'up': 'down', 'down': 'up'}
+                if any(set(element.get('faces') or {}) != {expected_face, opposite_of[expected_face]}
                        for element, expected_face in zip(elements, expected)):
-                    element_gaps.append(model + ' planes face the wrong way')
+                    element_gaps.append(model + ' planes must be double-sided facing the right way')
                 if b'observer_side' in z.read(path) or b'observer_top' in z.read(path):
                     element_gaps.append(model + ' renders a side/top texture')
 

@@ -5,18 +5,23 @@
 
 - ``element_repeater_<1..4>tick[_on][_locked].json``
   仅中继器的**杆**（红石火把，含点亮光晕）与**红条**（顶面贴图里的红色条带）；
-  原版 2px 平滑石底板、锁存条都不渲染。
+  原版 2px 平滑石底板、锁存条都不渲染。``_locked`` 只做逻辑锁定：几何一律取
+  **未锁定**版（两根杆 + 光晕），与未锁定版完全一致——原版 ``_locked`` 模型把
+  活动杆替换成基岩锁存条，不能用作几何来源。
 - ``element_comparator[_on][_subtract].json``
   同上：三根杆 + 红条，无底板。
 - ``element_observer[_<facing>][_on].json``（6 朝向 × on/off）
   16×16 正常比例、**固定在方块内**（不做抬升/旋转）；只保留侦测面"五官"和输出面
-  "输出口"两块裁切区域，不显示任何一个整面。六朝向预烘焙，运行期只按 facing 选模型。
+  "输出口"两块裁切区域，不显示任何一个整面。每块平面是**双面**的（朝外 + 朝内
+  两个面，同一张贴图），方块内外都可见。六朝向预烘焙，运行期只按 facing 选模型。
 - ``dynamic.json``
   无条件 part 的空模型；旧代由自定义 UnbakedModel 接管，新代由 BlockStateModel 包装器发射几何。
 
 杆/红条按 **1/16 像素列**切分：运行时把每个小格按它所在列的宿主顶面高度整体平移，
 从而实现规划要求的"每一平方像素都搭在宿主相应像素的最高处；同一杆/红条内部允许落差"。
 （不切分的话只能做到顶点插值，跨台阶时面会悬空/埋入。）
+切分两条规则（``split_element``）：单面元素（光晕）只沿平行于该面的轴切，
+垂直坐标不复制；子盒只保留落在原盒外边界上的面，切分产生的内部共面全部丢弃。
 
 配套贴图（写到 ``assets/liquidphase/textures/block/``）：
 
@@ -233,8 +238,21 @@ def breaks(lo, hi):
     return values
 
 
+# 面法线所在的轴，以及法线是否指向负方向（用于外边界判定与单面元素的切分方向）。
+FACE_AXIS = {"down": 1, "up": 1, "north": 2, "south": 2, "west": 0, "east": 0}
+FACE_NEGATIVE = {"down", "north", "west"}
+
+
 def split_element(element):
-    """把一个盒元素沿 X/Z 切成 1/16 像素列；保留面与 UV/texture/shade 等属性。"""
+    """把一个盒元素沿 X/Z 切成 1/16 像素列；保留面与 UV/texture/shade 等属性。
+
+    两条规则：
+    - 单面元素（点亮光晕）只沿**平行于该面**的轴切分，垂直于面的坐标保持整段：
+      否则每个子盒都会在自己的边界上重新导出该面，把一张平面复制成几张平行平面
+      （overdraw，逐列抬升后还是可见的阶梯伪影）。
+    - 子盒只保留落在**原盒外边界**上的面：切分产生的内部共面全部丢弃，
+      避免相邻像素列 z-fighting / 楼梯上露出截面。保留的面 UV 仍按子盒细分。
+    """
     if "rotation" in element:
         raise SystemExit("rotated element is not supported: %s" % element.get("name"))
     frm = [float(v) for v in element["from"]]
@@ -242,8 +260,15 @@ def split_element(element):
     for axis in range(3):
         if frm[axis] > to[axis]:
             frm[axis], to[axis] = to[axis], frm[axis]
+    faces = element.get("faces") or {}
     xs = breaks(frm[0], to[0])
     zs = breaks(frm[2], to[2])
+    if len(faces) == 1:
+        axis = FACE_AXIS[next(iter(faces))]
+        if axis == 0:
+            xs = [frm[0], to[0]]
+        elif axis == 2:
+            zs = [frm[2], to[2]]
     extra = {k: v for k, v in element.items() if k not in ("from", "to", "faces")}
     cells = []
     for i in range(max(1, len(xs) - 1)):
@@ -254,14 +279,22 @@ def split_element(element):
             z1 = zs[j + 1] if len(zs) > 1 else zs[j]
             sub_from = [x0, frm[1], z0]
             sub_to = [x1, to[1], z1]
-            faces = {}
-            for direction, face in (element.get("faces") or {}).items():
-                faces[direction] = subdivide_face_uv(
-                    face, frm, to, sub_from, sub_to, direction)
+            kept = {}
+            for direction, face in faces.items():
+                axis = FACE_AXIS[direction]
+                if direction in FACE_NEGATIVE:
+                    on_boundary = sub_from[axis] == frm[axis]
+                else:
+                    on_boundary = sub_to[axis] == to[axis]
+                if on_boundary:
+                    kept[direction] = subdivide_face_uv(
+                        face, frm, to, sub_from, sub_to, direction)
+            if not kept:
+                continue
             cell = dict(extra)
             cell["from"] = sub_from
             cell["to"] = sub_to
-            cell["faces"] = faces
+            cell["faces"] = kept
             cells.append(cell)
     return cells
 
@@ -396,7 +429,12 @@ OPPOSITE = {
 
 
 def _plane_for(face):
-    """{@return 在该方块边界外侧 0.01 的 16×16 平面元素（只发 face 一个面）}"""
+    """{@return 在该方块边界外侧 0.01 的 16×16 双面平面元素（face + 对面）}
+
+    两个面共用同一张整图 UV：原版 FaceBakery 按顶点位置计算法线并重绕序，
+    对面会得到正确缠绕的反向 quad，六个版本一致。不带 cullface、显式整图 UV
+    （26.3 FaceBakery 透明度快速路径要求显式 UV）。
+    """
     if face == "north":
         frm, to = [0, 0, -0.01], [16, 16, -0.01]
     elif face == "south":
@@ -412,7 +450,8 @@ def _plane_for(face):
     else:
         raise ValueError(face)
     return {"from": frm, "to": to,
-            "faces": {face: {"uv": [0, 0, 16, 16], "texture": "#front"}}}
+            "faces": {face: {"uv": [0, 0, 16, 16], "texture": "#front"},
+                      OPPOSITE[face]: {"uv": [0, 0, 16, 16], "texture": "#front"}}}
 
 
 def observer_model(out_dir, facing, powered):
@@ -421,7 +460,9 @@ def observer_model(out_dir, facing, powered):
     front_face, back_face = OBSERVER_FACES[facing]
     front_element = _plane_for(front_face)
     back_element = _plane_for(back_face)
-    back_element["faces"][back_face]["texture"] = "#back"
+    # 双面平面：两个面都要换成输出口贴图。
+    for plane_face in back_element["faces"].values():
+        plane_face["texture"] = "#back"
     out = {
         "ambientocclusion": False,
         "textures": {
@@ -430,7 +471,7 @@ def observer_model(out_dir, facing, powered):
             "back": "liquidphase:block/" + back,
         },
         # 16×16 正常比例、位置固定（y=0..16），运行时不做任何抬升/旋转。
-        # 只发侦测面/输出面两个平面；贴图 alpha 再裁掉非五官/非输出口区域。
+        # 只发侦测面/输出面两个双面平面（内外都可见）；贴图 alpha 再裁掉非五官/非输出口区域。
         # 平面放在方块边界外侧 0.01：既有宿主（下半砖/楼梯）的侧脸不会把它挡住，
         # 也避免与宿主边界上的面共面 z-fighting——这就是"显示在宿主相应表面的上层"。
         "elements": [front_element, back_element],
@@ -474,12 +515,14 @@ def main():
         make_bar_assets(zf, out_dir, "comparator", "element_comparator_bar")
         make_bar_assets(zf, out_dir, "comparator_on", "element_comparator_bar_on")
 
-        # 中继器：4 延迟 × (off/on) × (unlocked/locked)。锁存条不渲染，locked 只是逻辑状态。
+        # 中继器：4 延迟 × (off/on) × (unlocked/locked)。锁存条不渲染，locked 只是逻辑状态：
+        # 几何一律取未锁定版（两根杆 + 光晕）。原版 _locked 模型把活动杆替换成基岩锁存条，
+        # 用它做来源会丢掉活动杆，违背"locked 无视觉变化"的口径。
         for delay in range(1, 5):
             for powered in (False, True):
                 for locked in (False, True):
-                    vanilla = "minecraft:block/repeater_%dtick%s%s" % (
-                        delay, "_on" if powered else "", "_locked" if locked else "")
+                    vanilla = "minecraft:block/repeater_%dtick%s" % (
+                        delay, "_on" if powered else "")
                     out_id = "element_repeater_%dtick%s%s" % (
                         delay, "_on" if powered else "", "_locked" if locked else "")
                     bar = "element_repeater_bar_on" if powered else "element_repeater_bar"

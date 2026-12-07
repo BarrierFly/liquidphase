@@ -3,6 +3,7 @@ package org.liquidphase.mixin;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingAbsorption;
@@ -51,6 +52,9 @@ public abstract class FillingPlacementMixin {
         if (!org.liquidphase.sync.FillingSyncState.canMutateWorld(level)) {
             return;
         }
+        if (!liquidphase$shouldRewrite(level, flags)) {
+            return;
+        }
         Boolean handled = liquidphase$rewrite(level, pos, newState, state -> level.setBlock(pos, state, flags, limit));
         if (handled != null) {
             cir.setReturnValue(handled);
@@ -65,12 +69,40 @@ public abstract class FillingPlacementMixin {
         if (!org.liquidphase.sync.FillingSyncState.canMutateWorld(level)) {
             return;
         }
+        if (!liquidphase$shouldRewrite(level, flags)) {
+            return;
+        }
         Boolean handled = liquidphase$rewrite(level, pos, newState, state -> level.setBlock(pos, state, flags));
         if (handled != null) {
             cir.setReturnValue(handled);
         }
     }
     //?}
+
+    /**
+     * {@return 这次 {@code setBlock} 是否应当进入改写层}
+     * <p>
+     * <b>0.3.0 根因</b>：客户端挖掘预测在 0.3.0 起会把 {@code MultiPlayerGameMode.destroyBlock} 的
+     * {@code getFluidState(pos).createLegacyBlock()} 解析成真实的冰/黑曜石/红石线/元件方块
+     * （{@code FillingFluid.createLegacyBlock} → {@code FillingFluids.materializedFromFluid}）。
+     * 服务端随后只移除填充、保留宿主；客户端收到 ack 后
+     * {@code BlockStatePredictionHandler.endPredictionsUpTo → ClientLevel.syncBlockState(pos, host, 19)}
+     * 用**预测前的宿主状态**还原该格。这次还原走 3 参 {@code Level.setBlock}（flags 19），
+     * 而本 mixin 的 3 参 HEAD 注入会把它当成一次普通方块写入：
+     * {@code FillingAbsorption.cellOf(当前=预测态的真实填充方块)} 得到材料/红石/元件格，
+     * 于是又把"宿主 + 刚被服务端移除的填充"写了回去（材料）或把旁路条目重新塞回客户端表
+     * （红石/元件）——表现就是移除后填充仍在的客户端 desync。
+     * <p>
+     * 网络包与预测还原都带 {@link Block#UPDATE_KNOWN_SHAPE}（1.21.11 实测 flags=19），
+     * 只有本地预测的写入带 {@link Block#UPDATE_IMMEDIATE}（预测放置/破坏 flags=11）。
+     * <b>客户端只允许改写本地预测写入</b>；服务端权威结果（block update / ack 还原）必须
+     * 原样应用，否则客户端会用自己的预测态覆盖服务端刚做出的移除。
+     * <p>
+     * 服务端侧不受影响（{@code isClientSide()==false}）：那里没有预测，所有写入都需要改写。
+     */
+    private static boolean liquidphase$shouldRewrite(Level level, int flags) {
+        return !level.isClientSide() || (flags & Block.UPDATE_IMMEDIATE) != 0;
+    }
 
     /**
      * 共用的改写主体（两个版本的注入体只差在"怎么写回状态"）。

@@ -17,6 +17,8 @@ import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.block.model.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
+import net.minecraft.client.renderer.chunk.SectionBuffers;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -34,9 +36,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.liquidphase.LiquidPhase;
+import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.filling.FillingHelper;
+import org.liquidphase.filling.FillingTargeting;
 import org.liquidphase.redstone.RedstoneBlocks;
 
 /**
@@ -130,6 +135,16 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             if (rebuildFailure != null) {
                 LiquidPhase.LOGGER.info("[gametest] {}", rebuildFailure);
                 failures.add(rebuildFailure);
+            }
+
+            // 场景六（0.3.0，挖掘移除后的 section 重画回归）：用真实客户端挖掘链
+            // （gameMode.startDestroyBlock → 预测 + 网络包 + 服务端权威移除）拆掉三种填充，
+            // 断言数据正确之后该 section 的最终网格已经按新数据重建（覆盖层不再是旧的）。
+            for (String line : runMiningRemovalRegression(context, sp, bright)) {
+                LiquidPhase.LOGGER.info("[gametest] {}", line);
+                if (line.contains("FAIL")) {
+                    failures.add(line);
+                }
             }
 
             // 侦测器脉冲用的东侧石头会挡住观察面五官；照片阶段移走（移除本身也会触发一次 updateShape）。
@@ -495,6 +510,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             boolean[] hasBar = {false};
             boolean[] hasObserverFront = {false};
             boolean[] hasObserverPort = {false};
+            // 双面平面回归：记录五官/输出口 quad 的 nominal face（场景侦测器朝 EAST）。
+            java.util.Set<Direction> frontFaces = new java.util.HashSet<>();
+            java.util.Set<Direction> portFaces = new java.util.HashSet<>();
             java.util.Set<Integer> levels = new java.util.HashSet<>();
             List<String> hostSprites = new ArrayList<>();
             List<String> elementSprites = new ArrayList<>();
@@ -530,6 +548,13 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 hasBar[0] |= name.contains("_bar");
                 hasObserverFront[0] |= name.contains("observer_front");
                 hasObserverPort[0] |= name.contains("observer_port");
+                if (index == 1) {
+                    if (name.contains("observer_front")) {
+                        frontFaces.add(quad.nominalFace());
+                    } else if (name.contains("observer_port")) {
+                        portFaces.add(quad.nominalFace());
+                    }
+                }
                 // 只允许杆/红条/五官/输出口：底板、锁存条、侦测器侧面顶面都不该出现。
                 if (name.contains("smooth_stone") || name.contains("bedrock")
                     || name.contains("observer_side") || name.contains("observer_top")) {
@@ -566,6 +591,16 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                     out.add("element z=%d FAIL observer geometry must stay fixed in the block (minY=%.4f)"
                         .formatted(20 + i, minY[0]));
                 }
+                // 双面平面：五官与输出口都必须同时发朝外 + 朝内两个 quad
+                //（场景 facing=east：五官朝外=EAST/朝内=WEST，输出口朝外=WEST/朝内=EAST）。
+                if (!frontFaces.contains(Direction.EAST) || !frontFaces.contains(Direction.WEST)) {
+                    out.add("element z=%d FAIL observer front plane must be double-sided (nominal faces=%s)"
+                        .formatted(20 + i, frontFaces));
+                }
+                if (!portFaces.contains(Direction.EAST) || !portFaces.contains(Direction.WEST)) {
+                    out.add("element z=%d FAIL observer port plane must be double-sided (nominal faces=%s)"
+                        .formatted(20 + i, portFaces));
+                }
             } else {
                 // 中继器/比较器：杆 + 红条，逐像素坐在宿主顶面上。
                 if (!hasRod[0] || !hasBar[0]) {
@@ -597,6 +632,326 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             }
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------
+    // 场景六（0.3.0）：真实挖掘链移除填充后的 section 重画回归
+    // ------------------------------------------------------------------
+
+    private enum RemovalKind {
+        MATERIAL,
+        REDSTONE,
+        ELEMENT
+    }
+
+    /**
+     * 用**真实客户端挖掘链**拆填充，然后验证"数据已经正确之后，该 section 的最终网格确实按新数据重建"。
+     * <p>
+     * 这条回归在本轮抓到的根因：0.3.0 的填充流体出口让客户端挖掘预测解析出真实填充方块，
+     * ack 还原（{@code ClientLevel.syncBlockState(pos, 预测前宿主, 19)}）走 3 参
+     * {@code Level.setBlock} 时被 {@code FillingPlacementMixin} 当成普通写入二次吸收，
+     * 把服务端刚移除的填充写了回去（材料回退成 {@code filling=obsidian}，红石/元件条目复活）。
+     * 所以除了网格断言，这里还必须同时断言**客户端数据收敛**，否则"网格按错误数据重建"也会
+     * 被 indexCount 对比判为通过。
+     * <p>
+     * 观测手法：记录目标 section 当前 {@link SectionMesh} 的所有图层 indexCount，再对"当前数据"
+     * 强制重建一次并记录同一口径的 indexCount。两者不一致 ⇒ 最终网格仍是旧的（预测态）网格，
+     * 即"数据正确但网格没重画"的客户端 desync。
+     * <p>
+     * 为什么不能只看 mesh 引用是否变化：客户端挖掘预测本身就会标脏并重画一次（预测态是真实
+     * 冰/黑曜石/红石线/元件方块）；即使最终 ack 还原没有标脏，引用也已经换过一次，断言会假通过。
+     */
+    private static List<String> runMiningRemovalRegression(ClientGameTestContext context,
+            TestSingleplayerContext sp, BlockPos origin) {
+        List<String> out = new ArrayList<>();
+        out.addAll(runRemovalCase(context, sp, origin.offset(-32, 0, 0),
+            RemovalKind.MATERIAL, "material-obsidian-slab"));
+        out.addAll(runRemovalCase(context, sp, origin.offset(-32, 0, 16),
+            RemovalKind.REDSTONE, "redstone-slab"));
+        out.addAll(runRemovalCase(context, sp, origin.offset(-32, 0, 32),
+            RemovalKind.ELEMENT, "repeater-slab"));
+        out.addAll(runRemoteRemovalCase(context, sp, origin.offset(-32, 0, 48),
+            "remote-clear-obsidian"));
+        return out;
+    }
+
+    private static void buildRemovalScene(MinecraftServer server, BlockPos pos, RemovalKind kind) {
+        ServerLevel level = server.getLevel(Level.OVERWORLD);
+        if (level == null) {
+            throw new IllegalStateException("no overworld");
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                level.setBlockAndUpdate(pos.below().offset(dx, 0, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+            }
+        }
+        // 目标列清空，避免地形残留影响瞄准/预测（玩家悬停在 y+2，身体到 y+4）。
+        for (int dy = 0; dy <= 4; dy++) {
+            level.setBlockAndUpdate(pos.above(dy), Blocks.AIR.defaultBlockState());
+        }
+        FillingExtras.set(level, pos, FillingExtra.EMPTY);
+        BlockState host = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
+        level.setBlockAndUpdate(pos, host);
+        switch (kind) {
+            case MATERIAL -> level.setBlockAndUpdate(pos, FillingHelper.withFilling(host, Filling.OBSIDIAN));
+            case REDSTONE -> RedstoneBlocks.setRedstoneFillingExact(level, pos, host, 7);
+            case ELEMENT -> ElementBlocks.place(level, pos, host, FillingExtra.Kind.REPEATER, Direction.NORTH);
+        }
+    }
+
+    private static void aimDownAt(ClientGameTestContext context, TestSingleplayerContext sp, BlockPos pos) {
+        double x = pos.getX() + 0.5;
+        double y = pos.getY() + 2.0;
+        double z = pos.getZ() + 0.5;
+        sp.getServer().runOnServer(server -> {
+            ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+            player.teleportTo(x, y, z);
+            player.setYRot(0.0F);
+            player.setXRot(90.0F);
+            player.setOldPosAndRot();
+            player.getAbilities().flying = true;
+            player.onUpdateAbilities();
+        });
+        context.runOnClient(client -> {
+            client.player.setYRot(0.0F);
+            client.player.setXRot(90.0F);
+            client.player.setOldPosAndRot();
+            client.player.getAbilities().flying = true;
+        });
+        context.waitTicks(4);
+        sp.getClientWorld().waitForChunksRender();
+    }
+
+    private static boolean clientHasHostFilling(Minecraft client, BlockPos pos, RemovalKind kind) {
+        BlockState state = client.level.getBlockState(pos);
+        int extra = FillingExtras.get(client.level, pos);
+        if (state.getBlock() != Blocks.SMOOTH_STONE_SLAB) {
+            return false;
+        }
+        return switch (kind) {
+            case MATERIAL -> FillingHelper.getFilling(state) == Filling.OBSIDIAN;
+            case REDSTONE -> FillingExtra.isRedstone(extra);
+            case ELEMENT -> FillingExtra.isElement(extra);
+        };
+    }
+
+    private static boolean clientRemovalApplied(Minecraft client, BlockPos pos) {
+        BlockState state = client.level.getBlockState(pos);
+        return state.getBlock() == Blocks.SMOOTH_STONE_SLAB
+            && FillingHelper.getFilling(state) == Filling.NONE
+            && FillingExtra.isEmpty(FillingExtras.get(client.level, pos));
+    }
+
+    private static List<String> runRemovalCase(ClientGameTestContext context, TestSingleplayerContext sp,
+            BlockPos pos, RemovalKind kind, String name) {
+        List<String> out = new ArrayList<>();
+        sp.getServer().runOnServer(server -> buildRemovalScene(server, pos, kind));
+        context.waitTicks(3);
+        aimDownAt(context, sp, pos);
+        context.waitFor(client -> clientHasHostFilling(client, pos, kind), 100);
+        long node = SectionPos.asLong(pos);
+
+        SectionMesh before = awaitStableMesh(context, node, 100);
+        if (before == null) {
+            out.add("removal " + name + " FAIL target section not visible");
+            return out;
+        }
+        int countBefore = meshIndexCount(before);
+
+        boolean target = sp.getServer().computeOnServer(server -> {
+            ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            return switch (kind) {
+                case MATERIAL, REDSTONE -> FillingTargeting.isFillingTarget(player, level, pos);
+                case ELEMENT -> FillingTargeting.isElementTarget(player, level, pos);
+            };
+        });
+        out.add("removal " + name + " before: state=" + context.computeOnClient(client ->
+            describeState(client.level.getBlockState(pos), FillingExtras.get(client.level, pos)))
+            + " meshIndexCount=" + countBefore + " serverTargetsFilling=" + target);
+        if (!target) {
+            out.add("removal " + name + " FAIL server did not target the filling part (aim is wrong)");
+            return out;
+        }
+        out.add("removal " + name + " positions: client=" + context.computeOnClient(client ->
+            client.player.position().toString()) + " server=" + sp.getServer().computeOnServer(server ->
+            server.getPlayerList().getPlayers().get(0).position().toString()));
+
+        // 真实客户端挖掘链：预测 + 网络包 + 服务端 ServerPlayerGameMode#destroyBlock。
+        context.runOnClient(client -> {
+            client.gameMode.startDestroyBlock(pos, Direction.UP);
+        });
+
+        // 数据落定前逐 tick 记录（诊断用）：预测态 / ack 还原 / section 网格引用。
+        int afterSettleTick = -1;
+        for (int tick = 0; tick < 50; tick++) {
+            String snapshot = context.computeOnClient(client ->
+                describeState(client.level.getBlockState(pos), FillingExtras.get(client.level, pos))
+                    + " mesh=" + meshId(client, node) + " count=" + meshIndexCount(sectionMesh(client, node)));
+            String serverSnapshot = sp.getServer().computeOnServer(server -> {
+                ServerLevel level = server.getLevel(Level.OVERWORLD);
+                return describeState(level.getBlockState(pos), FillingExtras.get(level, pos));
+            });
+            boolean applied = context.computeOnClient(client -> clientRemovalApplied(client, pos));
+            if (tick < 3 || (afterSettleTick >= 0 && tick <= afterSettleTick + 2)) {
+                out.add("removal " + name + " tick=" + tick + " client=" + snapshot
+                    + " server=" + serverSnapshot + (applied ? " [data-correct]" : ""));
+            }
+            if (applied && afterSettleTick < 0) {
+                afterSettleTick = tick;
+            }
+            if (afterSettleTick >= 0 && tick >= afterSettleTick + 8) {
+                break;
+            }
+            context.waitTicks(1);
+        }
+        if (!context.computeOnClient(client -> clientRemovalApplied(client, pos))) {
+            out.add("removal " + name + " FAIL client data never converged to host/filling=none/empty extra");
+            return out;
+        }
+
+        SectionMesh after = awaitStableMesh(context, node, 100);
+        if (after == null) {
+            out.add("removal " + name + " FAIL target section disappeared after mining");
+            return out;
+        }
+        int countAfter = meshIndexCount(after);
+        if (countAfter < 0) {
+            out.add("removal " + name + " FAIL target section has no compiled mesh after mining");
+            return out;
+        }
+
+        // 强制按"当前数据"重建，取得正确网格的 indexCount。
+        context.runOnClient(client -> client.levelRenderer.setSectionDirtyWithNeighbors(
+            pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
+        SectionMesh forced = awaitRebuiltMesh(context, node, after, 100);
+        int countForced = meshIndexCount(forced);
+        out.add("removal " + name + " after: meshIndexCount=" + countAfter
+            + " forcedRebuildIndexCount=" + countForced);
+        if (countForced < 0) {
+            out.add("removal " + name + " FAIL forced rebuild produced no compiled mesh");
+            return out;
+        }
+        if (countAfter != countForced) {
+            out.add("removal " + name + " FAIL stale section mesh: final mesh indexCount=" + countAfter
+                + " but rebuild from current data=" + countForced + " (data was correct)");
+        } else {
+            out.add("removal " + name + " OK mesh rebuilt from current data (indexCount=" + countAfter + ")");
+        }
+        return out;
+    }
+
+    /**
+     * 远程移除对照：服务端直接清填充（无客户端预测、无 ack）。用于区分"本地挖掘预测/还原"
+     * 与"普通 extra_update 标脏"两条链路。
+     */
+    private static List<String> runRemoteRemovalCase(ClientGameTestContext context, TestSingleplayerContext sp,
+            BlockPos pos, String name) {
+        List<String> out = new ArrayList<>();
+        sp.getServer().runOnServer(server -> buildRemovalScene(server, pos, RemovalKind.MATERIAL));
+        context.waitTicks(3);
+        aimDownAt(context, sp, pos);
+        context.waitFor(client -> clientHasHostFilling(client, pos, RemovalKind.MATERIAL), 100);
+        long node = SectionPos.asLong(pos);
+        SectionMesh before = awaitStableMesh(context, node, 100);
+        if (before == null) {
+            out.add("removal " + name + " FAIL target section not visible");
+            return out;
+        }
+        // /liquidphase clear：服务端 setBlock + extra_update 广播，客户端没有本地预测。
+        sp.getServer().runCommand("liquidphase clear %d %d %d".formatted(pos.getX(), pos.getY(), pos.getZ()));
+        context.waitFor(client -> clientRemovalApplied(client, pos), 100);
+        context.waitTicks(6);
+        SectionMesh after = awaitStableMesh(context, node, 100);
+        if (after == null) {
+            out.add("removal " + name + " FAIL target section disappeared after clear");
+            return out;
+        }
+        int countAfter = meshIndexCount(after);
+        context.runOnClient(client -> client.levelRenderer.setSectionDirtyWithNeighbors(
+            pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
+        SectionMesh forced = awaitRebuiltMesh(context, node, after, 100);
+        int countForced = meshIndexCount(forced);
+        out.add("removal " + name + " after: meshIndexCount=" + countAfter
+            + " forcedRebuildIndexCount=" + countForced);
+        if (countForced < 0) {
+            out.add("removal " + name + " FAIL forced rebuild produced no compiled mesh");
+            return out;
+        }
+        if (countAfter != countForced) {
+            out.add("removal " + name + " FAIL stale section mesh: final=" + countAfter
+                + " rebuild=" + countForced);
+        } else {
+            out.add("removal " + name + " OK mesh rebuilt from current data (indexCount=" + countAfter + ")");
+        }
+        return out;
+    }
+
+    private static String describeState(BlockState state, int extra) {
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()) + "[filling="
+            + FillingHelper.getFilling(state) + ",extra=" + FillingExtra.describe(extra) + "]";
+    }
+
+    private static SectionRenderDispatcher.RenderSection section(Minecraft client, long node) {
+        return findSection(client, node);
+    }
+
+    private static SectionMesh sectionMesh(Minecraft client, long node) {
+        SectionRenderDispatcher.RenderSection section = section(client, node);
+        return section == null ? null : section.getSectionMesh();
+    }
+
+    private static String meshId(Minecraft client, long node) {
+        SectionMesh mesh = sectionMesh(client, node);
+        return mesh == null ? "none" : mesh.getClass().getSimpleName() + "@"
+            + Integer.toHexString(System.identityHashCode(mesh));
+    }
+
+    /** 该 section 已上传网格的 index 总数（跨全部图层）；非 CompiledSectionMesh 返回 -1。 */
+    private static int meshIndexCount(SectionMesh mesh) {
+        if (!(mesh instanceof CompiledSectionMesh)) {
+            return -1;
+        }
+        int total = 0;
+        for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
+            SectionBuffers buffers = mesh.getBuffers(layer);
+            if (buffers != null) {
+                total += buffers.getIndexCount();
+            }
+        }
+        return total;
+    }
+
+    /** 等到该 section 的网格引用连续 3 tick 不变（且已编译），返回该引用。 */
+    private static SectionMesh awaitStableMesh(ClientGameTestContext context, long node, int maxTicks) {
+        SectionMesh previous = null;
+        int stable = 0;
+        for (int i = 0; i < maxTicks; i++) {
+            SectionMesh current = context.computeOnClient(client -> sectionMesh(client, node));
+            if (current != null && current == previous && current != CompiledSectionMesh.UNCOMPILED) {
+                if (++stable >= 3) {
+                    return current;
+                }
+            } else {
+                stable = 0;
+            }
+            previous = current;
+            context.waitTicks(1);
+        }
+        return previous;
+    }
+
+    /** 等到该 section 的网格引用被替换（且有编译产物），再等它稳定。 */
+    private static SectionMesh awaitRebuiltMesh(ClientGameTestContext context, long node,
+            SectionMesh previous, int maxTicks) {
+        for (int i = 0; i < maxTicks; i++) {
+            SectionMesh current = context.computeOnClient(client -> sectionMesh(client, node));
+            if (current != null && current != previous && current != CompiledSectionMesh.UNCOMPILED) {
+                return awaitStableMesh(context, node, 60);
+            }
+            context.waitTicks(1);
+        }
+        return context.computeOnClient(client -> sectionMesh(client, node));
     }
 
     /**

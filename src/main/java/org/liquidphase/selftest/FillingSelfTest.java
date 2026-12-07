@@ -1771,8 +1771,20 @@ public final class FillingSelfTest {
             assertTrue("element texture " + name + " is shipped",
                 liquidphase$exists("/assets/liquidphase/textures/block/" + name + ".png"));
         }
-        // 侦测器 6 个朝向 × on/off 全部预烘焙：每个只有"正面五官"和"背面输出口"两块平面，
-        // 平面在对应方块边界外侧 0.01（不会被宿主侧脸挡住）。
+        // locked 只做逻辑锁定（AGENTS §7）：几何必须与未锁定版完全一致（两根杆 + 光晕都在）。
+        // 原版 _locked 模型把活动杆替换成基岩锁存条，不能用作几何来源。
+        for (int delay = 1; delay <= 4; delay++) {
+            for (boolean powered : new boolean[]{false, true}) {
+                String base = "element_repeater_" + delay + "tick" + (powered ? "_on" : "");
+                String unlocked = liquidphase$resource("/assets/liquidphase/models/block/" + base + ".json");
+                String locked = liquidphase$resource(
+                    "/assets/liquidphase/models/block/" + base + "_locked.json");
+                assertTrue("locked repeater " + base + " is visually identical to unlocked (logic-only lock)",
+                    unlocked != null && unlocked.equals(locked));
+            }
+        }
+        // 侦测器 6 个朝向 × on/off 全部预烘焙：每个只有"正面五官"和"背面输出口"两块双面平面，
+        // 平面在对应方块边界外侧 0.01（不会被宿主侧脸挡住），朝外 + 朝内两个面都发。
         String[][] facings = {
             {"", "north", "south"}, {"_south", "south", "north"},
             {"_east", "east", "west"}, {"_west", "west", "east"},
@@ -1788,9 +1800,9 @@ public final class FillingSelfTest {
                 }
                 assertTrue("observer model " + name + " has no full side/top face",
                     !json.contains("observer_side") && !json.contains("observer_top"));
-                assertTrue("observer model " + name + " renders a front and a back plane",
-                    liquidphase$countFaceTexture(json, "#front") == 1
-                        && liquidphase$countFaceTexture(json, "#back") == 1);
+                assertTrue("observer model " + name + " renders double-sided front and back planes",
+                    liquidphase$countFaceTexture(json, "#front") == 2
+                        && liquidphase$countFaceTexture(json, "#back") == 2);
                 assertTrue("observer model " + name + " front plane faces " + facing[1],
                     liquidphase$observerPlane(json, 0, facing[1], "#front"));
                 assertTrue("observer model " + name + " back plane faces " + facing[2],
@@ -1799,7 +1811,7 @@ public final class FillingSelfTest {
         }
     }
 
-    /** {@return JSON 第 index 个元素是否为"只含 face 一个面、位于该边界外侧 0.01、贴图给定"} */
+    /** {@return JSON 第 index 个元素是否为"face + 对面双面、位于该边界外侧 0.01、贴图/UV 给定"} */
     private static boolean liquidphase$observerPlane(String json, int index, String face, String texture) {
         try {
             com.google.gson.JsonArray elements = com.google.gson.JsonParser.parseString(json)
@@ -1809,12 +1821,34 @@ public final class FillingSelfTest {
             }
             com.google.gson.JsonObject element = elements.get(index).getAsJsonObject();
             com.google.gson.JsonObject faces = element.getAsJsonObject("faces");
-            if (faces.size() != 1 || !faces.has(face)) {
+            String opposite = switch (face) {
+                case "north" -> "south";
+                case "south" -> "north";
+                case "west" -> "east";
+                case "east" -> "west";
+                case "up" -> "down";
+                case "down" -> "up";
+                default -> null;
+            };
+            if (opposite == null || faces.size() != 2 || !faces.has(face) || !faces.has(opposite)) {
                 return false;
             }
-            com.google.gson.JsonElement value = faces.getAsJsonObject(face).get("texture");
-            if (value == null || !texture.equals(value.getAsString())) {
-                return false;
+            // 两个面都要有给定贴图与显式整图 UV（26.3 FaceBakery 透明度快速路径要求显式 UV）。
+            for (String key : new String[]{face, opposite}) {
+                com.google.gson.JsonObject plane = faces.getAsJsonObject(key);
+                com.google.gson.JsonElement value = plane.get("texture");
+                if (value == null || !texture.equals(value.getAsString())) {
+                    return false;
+                }
+                com.google.gson.JsonArray uv = plane.getAsJsonArray("uv");
+                if (uv == null || uv.size() != 4) {
+                    return false;
+                }
+                for (int i = 0; i < 4; i++) {
+                    if (uv.get(i).getAsDouble() != (i < 2 ? 0.0 : 16.0)) {
+                        return false;
+                    }
+                }
             }
             double[] from = liquidphase$vec(element.getAsJsonArray("from"));
             double[] to = liquidphase$vec(element.getAsJsonArray("to"));

@@ -50,9 +50,10 @@
   覆盖层由动态模型按状态发射，每个面各自选渲染图层：冰/霜冰走半透明层、
   黑曜石走 cutout 层。
 - **渲染**：中继器/比较器只显示杆（红石火把，含点亮光晕）和红条，按
-  1/16 像素列逐列搭在宿主顶面（台阶上会有逐像素落差），不再画 2px 平滑石底板/锁存条；
-  侦测器只显示"脸部"和输出口两块裁切平面（六朝向预烘焙、固定在方块内、
-  画在宿主相应表面外侧一层），不显示任何完整表面。
+  1/16 像素列逐列搭在宿主顶面（台阶上会有逐像素落差），不再画 2px 平滑石底板/锁存条，
+  locked 与未锁定外观完全一致；侦测器只显示"脸部"和输出口两块裁切平面
+  （六朝向预烘焙、固定在方块内、画在宿主相应表面外侧一层、双面内外可见），
+  不显示任何完整表面。
   **输入/输出按宿主相应面露出判定**：红石/中继器/比较器的输入/输出、中继器/比较器的侧向输入、
   比较器的容量检测、侦测器的观察面/输出面都会被宿主方块相应方向的完整表面拦截；红石线也能连接到元件宿主
   （中继器/比较器的输入与输出面、侦测器的输出面）。
@@ -213,6 +214,17 @@
 - 含熔岩填充/冰填充的宿主不是填充材料格：宿主物品不能替换它（会正常落到上方），
   `setBlock` 替换时原填充消失且不转移。
 
+### 客户端挖掘移除填充后的残留（0.3.0 修复）
+
+从填充侧左键（只拆填充、宿主保留）后，0.3.0 的客户端会在服务端已经移除填充之后又把填充"吸"回去：
+材料填充回退成 `filling=obsidian`，红石/元件则方块状态正确、但旁路表条目复活（动态模型继续画外壳），
+直到重新加载区块才消失。根因不是 section 没标脏，而是客户端预测的 ack 还原被改写层二次吸收：
+0.3.0 的填充流体出口让客户端挖掘预测解析出**真实**冰/黑曜石/红石线/元件方块；服务端移除填充后，
+客户端 ack 用 3 参 `Level.setBlock` 还原预测前的宿主状态，`FillingPlacementMixin` 把这次还原当成
+普通写入，按"当前是填充材料格"把填充写了回去。修复后客户端只改写**本地预测**写入
+（`UPDATE_IMMEDIATE`），网络包与预测还原（`UPDATE_KNOWN_SHAPE`）原样应用；服务端不受影响。
+真实客户端回归覆盖材料/红石/元件三种挖掘与 `/liquidphase clear` 远程对照。
+
 ### 已知限制（0.3.0）
 
 1. **旧存档不兼容**：`filling` 的取值域已变更（8 个材料类别），旧状态无法映射。
@@ -222,7 +234,7 @@
    留在原格（被覆盖/摧毁 → 弹出物品；被清空 → 按存活条件保留或掉落），红石/元件条目同样不随动。
    下落方块（钟乳石、脚手架等）在起点保留填充，实体本身被剥掉填充，落地后不再携带。
    粘性拉回/剩余清格时红石填充留对应功率红石线；元件在能存活时留下真实元件方块，否则掉物品。
-4. **中继器 `locked` 只做逻辑锁定**，不显示原版的锁形。
+4. **中继器 `locked` 只做逻辑锁定**，不显示原版的锁形，locked 与未锁定外观完全一致。
 5. **1.19.4–1.21.11 所有填充宿主方块（所有状态）都走 CUTOUT**：红石外壳是透明底贴图，
    因此失去原版 SOLID 的 mipmap（视觉/性能取舍）；26.3 由贴图透明度自动推导。
    材料填充覆盖层**不受这条影响**：它由动态模型逐 quad 选图层（冰/霜冰 TRANSLUCENT、
@@ -237,8 +249,8 @@
     1/16 像素列各自贴在宿主顶面；在楼梯上，高半格那一侧的杆会随顶面升到方块顶面之上
     （这就是"每像素搭在相应最高处"的直接结果）。
 11. **侦测器只渲染 16×16 的五官与输出口**：六朝向预烘焙，位置固定在方块内、画在宿主
-    相应表面外侧 0.01；不渲染侧面/顶面/底面。楼梯等形状变化较大的宿主上，两张平面可能
-    与宿主露出的侧脸重叠（被遮住的部分本来就不可见）。
+    相应表面外侧 0.01；平面双面（方块内外都可见）；不渲染侧面/顶面/底面。楼梯等形状
+    变化较大的宿主上，两张平面可能与宿主露出的侧脸重叠（被遮住的部分本来就不可见）。
 12. **元件 I/O 的"露出"是整面判定**：`Block.isFaceFull` 为 false 即视为露出（与红石填充
     同一口径）；部分被宿主覆盖的面仍可作为输入/输出面。
 14. **元件填充与原版独立方块的行为差异（详见 `docs/element-consistency-audit.md`）：
@@ -295,8 +307,9 @@ One block = the host block itself + at most one filling.
   still assembles. Sneak right-click is unaffected.
   **Rendering narrowed to the spec**: repeaters/comparators draw only the rods (redstone torches, including the lit
   glow) and the red bar, seated per 1/16-pixel column on the host top (stepped on stairs; no 2px smooth-stone base or
-  lock bar). Observers draw only the 16×16 "face" and "output port" cutout planes (six facings pre-baked, fixed in the
-  block, drawn 0.01 outside the host's corresponding surface), with no side/top/bottom faces.
+  lock bar; locked variants look identical to unlocked). Observers draw only the 16×16 "face" and "output port" cutout
+  planes (six facings pre-baked, fixed in the block, drawn 0.01 outside the host's corresponding surface, double-sided
+  so they are visible from inside and outside), with no side/top/bottom faces.
   **I/O follows the host faces**: repeater/comparator input and output, comparator side inputs, repeater locking, and
   the observer's detection/output faces are all gated by whether the host face is exposed; redstone wire also connects
   to element hosts (both faces of a repeater/comparator, the output face of an observer).
@@ -400,6 +413,15 @@ Feature 3 is client driven but server authoritative, so the server announces its
 packet on join and the client only enables its filling features after receiving it. A vanilla server never sends it, so
 the client falls back to vanilla behaviour there (single player works because the integrated server still sends the
 handshake).
+Mining the filling itself (left-click the exposed filling, host kept) no longer leaves the filling behind on the client.
+Since 0.3.0 the client mining prediction resolves the filling fluid's `createLegacyBlock()` to the real
+ice/obsidian/redstone-wire/element block; the prediction ack restore (`ClientLevel.syncBlockState`, flags 19) was then
+re-absorbed by the client-side `Level.setBlock` rewrite layer as if that predicted block were an existing filling cell,
+undoing the server's removal (material fell back to `filling=obsidian`, redstone/element re-added their side-table entry).
+The rewrite is now limited to local prediction writes (`UPDATE_IMMEDIATE`); network corrections and prediction restores
+(`UPDATE_KNOWN_SHAPE`) are applied verbatim, while the server keeps rewriting every source. A real-client regression
+mines material/redstone/element fillings and compares the compiled section mesh with a rebuild from the converged data;
+a `/liquidphase clear` remote-removal control isolates the local prediction path.
 1.19.4/1.20.1 use **Statement** for state injection (shipped as a dependency).
 Dependency floors follow each version's real minimum (`fabricloader` 0.15.0 / 0.16.10 / 0.15.11 /
 0.17.0 / 0.17.3 / 0.19.3 respectively), `minecraft` stays patch-level (`~x.y.z`), and `fabric-api` plus
@@ -416,7 +438,8 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
    when the origin is cleared), and redstone/element entries likewise. On the pull path redstone leaves a wire at its
    power and elements stay as real blocks when they can survive, otherwise drop their item. Falling blocks (pointed
    dripstone, scaffolding, …) keep the filling at the origin and the falling state is stripped before it lands.
-4. **Repeater `locked` only implements the logical lock**, without the vanilla lock-bar visual.
+4. **Repeater `locked` only implements the logical lock**, without the vanilla lock-bar visual; locked and unlocked
+   variants look identical.
 5. **On 1.19.4–1.21.11 every state of every filling host uses CUTOUT**: the redstone shell is a cutout texture, so
    vanilla SOLID mipmaps are lost (a visual/performance trade-off); 26.3 derives the layer from texture transparency.
    Material-filling overlays are **not affected**: the dynamic model picks their layer per quad (ice/frosted ice
@@ -432,8 +455,9 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
     not drawn. Rods/bar are seated per 1/16-pixel column; on stairs the high-step side follows the surface and can
     rise above the block top (a direct consequence of "every pixel rests on its own highest point").
 11. **Observers draw only the 16×16 face and output-port cutouts**: six facings are pre-baked, fixed in the block and
-    drawn 0.01 outside the host's corresponding surface; no side/top/bottom faces. On strongly shaped hosts (stairs)
-    the planes may overlap the host's exposed side (the covered part is invisible by definition).
+    drawn 0.01 outside the host's corresponding surface; the planes are double-sided (visible from inside and outside
+    the block); no side/top/bottom faces. On strongly shaped hosts (stairs) the planes may overlap the host's exposed
+    side (the covered part is invisible by definition).
 12. **Element I/O exposure is face-level**: `Block.isFaceFull == false` counts as exposed (the same rule as the
     redstone filling); a partially covered face can still act as an input/output face.
 13. **`TryFindLand` on 1.21.11** still sees a filled cell as non-empty and refuses it as a land target;

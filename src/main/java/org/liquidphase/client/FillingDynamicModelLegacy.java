@@ -341,6 +341,10 @@ public final class FillingDynamicModelLegacy {
         if (face == null) {
             return null;
         }
+        // UP/DOWN 绕 Y 轴旋转不变：getStepX=getStepZ=0 会把它们误映射成 WEST。
+        if (face.getAxis() == Direction.Axis.Y) {
+            return face;
+        }
         float x = face.getStepX();
         float z = face.getStepZ();
         float x1 = x * cosY - z * sinY;
