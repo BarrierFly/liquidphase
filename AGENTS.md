@@ -847,6 +847,9 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
   0.2.7 起再挂 `ElementTimingTest`——元件时序与原版独立方块逐 tick 对照，见本节末尾；
   0.2.9 起 33 个场景，新增"原版中继器被填充态中继器宿主侧向锁存"（B6 主注入点的行为级波形）；
   0.3.0 起再加场景六——真实挖掘链移除填充后的 section 重画回归，见本节末尾）。
+  0.3.0 起再加 `FeatureShowcaseTest`——**展厅截图，不是回归**：同一 1.21.11 入口搭场景并落
+  19 张 1920×1080 静态图（材料/红石/元件/炼药锅/液体物品 + F3/指令/空桶瞄准三张 UI 图）；
+  图片与索引放在仓库外 `.screenshots/feature-showcase-1.21.11/`（纯动态功能不拍；重跑命令同本节）。
 - run config：`build.gradle.kts` 的 `loom.runs.create("clientGameTest")`，运行目录
   **`versions/1.21.11/run-clientgametest/`**（刻意与 `run/` 分开：新目录里没有 `resourcepacks/`，
   等于"无资源包"的干净客户端）。日志与截图都在该目录下，已加进 `.gitignore`。

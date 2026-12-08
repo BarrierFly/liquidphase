@@ -45,6 +45,16 @@ dependencies {
 }
 
 tasks.named<ProcessResources>("processResources") {
+    // 客户端渲染/展示回归（fabric-client-gametest）只在 1.21.11 有实现：
+    // 它用到的 BakedQuad.position 是 1.21.11 才有的 API（1.21.10 顶点还打包在 int[] 里）。
+    val gametestEntrypoint = if (mcVersion == "1.21.11") {
+        (",\"fabric-client-gametest\": [\"org.liquidphase.client.FenceRedstoneRenderTest\","
+            + " \"org.liquidphase.client.AssemblyInteractionTest\","
+            + " \"org.liquidphase.client.ElementTimingTest\","
+            + " \"org.liquidphase.client.FeatureShowcaseTest\"]")
+    } else {
+        ""
+    }
     inputs.property("version", project.version)
     // depends 里的 loader 下限与 mixins 列表都会参与 fabric.mod.json 生成，必须声明为输入，
     // 否则改了这些值 `processResources` 仍会被判为 UP-TO-DATE，jar 里还是旧声明。
@@ -53,8 +63,9 @@ tasks.named<ProcessResources>("processResources") {
     inputs.property("unobfuscatedEra", unobfuscatedEra)
     // gametest 入口列表同样参与生成：0.2.8 加 ElementTimingTest 时踩过一次——
     // 只改脚本不声明输入，processResources 判 UP-TO-DATE，新入口没进 fabric.mod.json，
-    // 表现为"构建成功但新测试根本没跑"。
-    inputs.property("gametestEntrypoints", mcVersion == "1.21.11")
+    // 表现为"构建成功但新测试根本没跑"。这里必须把完整入口列表（而不是一个 boolean）
+    // 声明为输入，否则增删入口同样不会让任务失效。
+    inputs.property("gametestEntrypoints", gametestEntrypoint)
     filteringCharset = "UTF-8"
     // 只做占位符替换。不要用 Gradle expand：它会把 JSON 字符串里的 \n 解释成真实换行，
     // 造成源文件合法、最终 JAR 里的 fabric.mod.json 却损坏。
@@ -79,15 +90,6 @@ tasks.named<ProcessResources>("processResources") {
     // 只在 1.21.11 的 client gametest 里需要（把 ServerLevel.tickBlock 暴露给时序测试）。
     // 其它版本不声明：ServerLevelTickBlockInvoker 只写在 1.21.11 分支里。
     val extraMixinsGametest = if (mcVersion == "1.21.11") ",\"liquidphase.gametest.mixins.json\"" else ""
-    // 客户端渲染回归（fabric-client-gametest）只在 1.21.11 有实现：
-    // 它用到的 BakedQuad.position 是 1.21.11 才有的 API（1.21.10 顶点还打包在 int[] 里）。
-    val gametestEntrypoint = if (mcVersion == "1.21.11") {
-        (",\"fabric-client-gametest\": [\"org.liquidphase.client.FenceRedstoneRenderTest\","
-            + " \"org.liquidphase.client.AssemblyInteractionTest\","
-            + " \"org.liquidphase.client.ElementTimingTest\"]")
-    } else {
-        ""
-    }
     filesMatching("fabric.mod.json") {
         filter { line -> line
             .replace("\${version}", modVersion)

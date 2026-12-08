@@ -12,3 +12,6 @@ __pycache__/
 
 # 0.1.20 排查用 VanillaTweaks 测试包（本地留存，不入库）
 _vt_dl/
+
+# 每个任务的独立工作副本（Allomos 工作流；不入库）
+.worktrees/
