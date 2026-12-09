@@ -236,7 +236,7 @@ for ver, jar in jars():
         if len(shell_textures) != len(list(SHELL_POWERS)):
             shell_gaps.append('power textures not all distinct')
 
-        # 元件子模型/贴图：69 个模型 + 9 份裁切贴图；中继器/比较器无底板，
+        # 计划刻元件子模型/贴图：69 个模型 + 9 份裁切贴图；中继器/比较器无底板，
         # 未锁定中继器无锁存条、锁定中继器带原版基岩锁存条（固定杆 + 锁条）；
         # 侦测器只有五官/输出口两块双面平面（朝外 + 朝内两个面），
         # 另有观察面/输出面各自"被宿主整面盖住"时的叉形无效变体。
@@ -357,7 +357,7 @@ for ver, jar in jars():
             missing_markers.append('FillingRequiresRenderMixin class missing')
 
         # 方案 C：**每一个**被本 mod 改写过的 blockstate 都必须有一条无条件的
-        # `liquidphase:block/dynamic` part（红石外壳/元件填充的几何由它按坐标发射）。
+        # `liquidphase:block/dynamic` part（红石外壳/计划刻元件填充的几何由它按坐标发射）。
         missing_dynamic = []
         for path in blockstates:
             block = path[len('assets/minecraft/blockstates/'):-len('.json')]

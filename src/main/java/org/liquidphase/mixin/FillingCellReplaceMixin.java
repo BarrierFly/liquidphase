@@ -35,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * </ul>
  * <p>
  * <b>判定依据</b>：这一格是填充材料格（{@link FillingAbsorption#cellOf}——冰/霜冰/黑曜石、
- * 红石线、真实元件方块、熔岩源<b>都在同一个判定里</b>），并且这次放置要放进去的方块是
+ * 红石线、真实计划刻元件方块、熔岩源<b>都在同一个判定里</b>），并且这次放置要放进去的方块是
  * {@link FillingCapable}。其它方块（石头、红石粉、雪层……）不受影响：它们不是相容宿主，
  * 这里直接放行到原版逻辑；红石线自身的 {@code canBeReplaced()}（无参）也保持 {@code false}。
  * <p>
@@ -68,7 +68,7 @@ public abstract class FillingCellReplaceMixin {
             return;
         }
         // 填充材料格对相容宿主物品放行；写入哪个填充由 placeBlock 捕获按格子内容决定
-        //（线格继承功率；材料格走 fillWithFilling 的接受判定）。元素物品不走这里：
+        //（线格继承功率；材料格走 fillWithFilling 的接受判定）。计划刻元件物品不走这里：
         // 它要让宿主格保持"不可替换"，否则放下时会覆盖宿主（见 BlockItemMixin 的注释）。
         if (FillingHelper.hasFillingProperty(item.getBlock().defaultBlockState())) {
             cir.setReturnValue(true);

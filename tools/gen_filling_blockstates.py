@@ -12,7 +12,7 @@
   （``ItemBlockRenderTypes.getChunkRenderType``），而冰贴图 alpha=190、黑曜石不透明——
   一刀切会把半透明冰画成死白，或把玻璃宿主上的黑曜石拖进排序层。挪进动态模型后
   每个 quad 各自选图层，宿主几何保持原图层。
-- 红石外壳（``gen_redstone_assets.py`` 生成的 16 份 ``redstone_filling_N`` 模型）、元件填充
+- 红石外壳（``gen_redstone_assets.py`` 生成的 16 份 ``redstone_filling_N`` 模型）、计划刻元件填充
   与材料填充覆盖层都由该模型在渲染期按坐标/状态发射，不再写任何 ``when{filling: ...}``。
 - 填充覆盖层与外壳都**不带 cullface**：它们的面不在方块边界上，原版 cullface 会拿
   "邻居是否盖住整面"去判断，对台阶/楼梯这类部分覆盖的邻居会错误剔掉不该剔的面

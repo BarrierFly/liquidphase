@@ -19,12 +19,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 原版 {@code RailBlock.updateState} 的条件是
  * {@code block.defaultBlockState().isSignalSource() && new RailState(...).countPotentialConnections() == 3}：
  * 旁边被破坏/变化的那个方块是信号源、且当前铁轨恰好有 3 个潜在连接时才改朝向。
- * 元件宿主不是信号源，所以这一条永远不成立。
+ * 计划刻元件宿主不是信号源，所以这一条永远不成立。
  * <p>
  * 这里在 {@code RailBlock.updateState} 的 HEAD 补一个旁路分支，**两个条件都按原版**：
  * <ol>
- *   <li>"变化的那一格是元件宿主"：{@code updateState} 只给方块类型、不给坐标，所以按
- *       "六邻里有 {@code getBlock() == changedBlock} 且带元件条目的格子"判定（原版也只关心
+ *   <li>"变化的那一格是计划刻元件宿主"：{@code updateState} 只给方块类型、不给坐标，所以按
+ *       "六邻里有 {@code getBlock() == changedBlock} 且带计划刻元件条目的格子"判定（原版也只关心
  *       "变化的那个方块"，不看它具体在哪）；</li>
  *   <li>{@code countPotentialConnections() == 3}。</li>
  * </ol>
@@ -66,7 +66,7 @@ public abstract class RailBlockScheduledTickMixin {
         }
         return count;
     }
-    /** {@return 六邻里是否存在"方块类型 = 变化方块 且带元件条目"的格子} */
+    /** {@return 六邻里是否存在"方块类型 = 变化方块 且带计划刻元件条目"的格子} */
     private static boolean liquidphase$changedNeighbourIsComponent(Level level, BlockPos pos,
                                                                  net.minecraft.world.level.block.Block changedBlock) {
         for (Direction direction : Direction.values()) {

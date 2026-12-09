@@ -47,7 +47,7 @@ public abstract class FillingRenderShapeMixin {
     @Inject(method = "getRenderShape", at = @At("RETURN"), cancellable = true)
     private void liquidphase$filledRenderShape(CallbackInfoReturnable<RenderShape> cir) {
         BlockState self = (BlockState) (Object) this;
-        // 方案 C：红石/元件不占状态，状态本身看不出"有没有填充"，所以只要这个方块能含填充
+        // 方案 C：红石/计划刻元件不占状态，状态本身看不出"有没有填充"，所以只要这个方块能含填充
         // （拿到了 filling 属性）就强制 MODEL。隐形宿主（barrier/light/告示牌/箱子）
         // 自己的模型只有 particle 贴图、没有 elements，多出来的只有本 mod 的动态部件。
         if (cir.getReturnValue() != RenderShape.MODEL && self.hasProperty(FillingHelper.FILLING)) {

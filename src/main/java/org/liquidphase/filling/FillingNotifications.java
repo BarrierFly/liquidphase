@@ -19,7 +19,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  *   <li>{@code newState.updateNeighbourShapes(...)} → 邻居的 {@code updateShape}
  *       （红石线连接态、中继器 {@code LOCKED}、侦测器唯一的触发点都在这里）；</li>
  *   <li>{@code updateNeighbourForOutputSignal(pos, 方块)} → 相邻比较器。原版只在
- *       {@code blockState.hasAnalogOutputSignal()} 时发；元件/红石填充都没有模拟量输出，
+ *       {@code blockState.hasAnalogOutputSignal()} 时发；计划刻元件/红石填充都没有模拟量输出，
  *       所以这里不发。**反方向**（容器内容变化 → 相邻比较器填充）由
  *       {@code LevelUpdateNeighbourForOutputSignalMixin} 桥接，与这里无关。</li>
  * </ol>
@@ -27,13 +27,13 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * 这里按**原版在同样事件下做的那一套**复刻，逐事件对齐调用种类与顺序：
  * <table border="1">
  *   <tr><th>事件</th><th>原版路径</th><th>本类发出的通道</th></tr>
- *   <tr><td>元件装配</td><td>{@code BlockItem.place → setBlock(pos, 元件, 11)}</td>
+ *   <tr><td>计划刻元件装配</td><td>{@code BlockItem.place → setBlock(pos, 计划刻元件, 11)}</td>
  *       <td>{@code onPlace} 前方通知 → {@code updateNeighborsAt(pos, 旧方块)} → 形状</td></tr>
- *   <tr><td>元件拆除</td><td>{@code removeBlock → setBlock(pos, 空气, 3)}</td>
- *       <td>{@code affectNeighborsAfterRemoval} 前方通知 → {@code updateNeighborsAt(pos, 元件方块)} → 形状</td></tr>
+ *   <tr><td>计划刻元件拆除</td><td>{@code removeBlock → setBlock(pos, 空气, 3)}</td>
+ *       <td>{@code affectNeighborsAfterRemoval} 前方通知 → {@code updateNeighborsAt(pos, 计划刻元件方块)} → 形状</td></tr>
  *   <tr><td>中继器 POWERED / LOCKED</td><td>{@code setBlock(..., 2)}</td><td>前方通知 → 形状</td></tr>
  *   <tr><td>中继器 DELAY</td><td>{@code setBlock(..., 3)}</td>
- *       <td>前方通知 → {@code updateNeighborsAt(pos, 元件方块)} → 形状</td></tr>
+ *       <td>前方通知 → {@code updateNeighborsAt(pos, 计划刻元件方块)} → 形状</td></tr>
  *   <tr><td>比较器 POWERED / MODE</td><td>{@code setBlock(..., 2)} + {@code refreshOutputState}</td>
  *       <td>前方通知 → 形状 → 前方通知</td></tr>
  *   <tr><td>比较器 power</td><td>{@code refreshOutputState} 只改方块实体</td><td>前方通知</td></tr>
@@ -52,7 +52,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * @param insideBlockWrite 本次写表发生在一个**真实的方块写入流程内部**（那一格刚被 / 即将被
  *                         {@code Level.setBlock} 换掉）：那次 {@code setBlock} 自己已经发过
  *                         {@code updateNeighborsAt(pos, 旧方块)} 与形状更新，所以本类跳过这两条
- *                         基础通道，只补该事件下**额外**的那部分（元件的 {@code onPlace}/
+ *                         基础通道，只补该事件下**额外**的那部分（计划刻元件的 {@code onPlace}/
  *                         {@code affectNeighborsAfterRemoval} 前方通知、红石填充的邻线拐角等），
  *                         使总数与"原版一次 {@code setBlock}"一致。
  */
@@ -60,7 +60,7 @@ public final class FillingNotifications {
 
     /**
      * 原版 {@code Level.setBlock} 形状更新段的第三参：{@code flags & -34}。
-     * 元件装配 flags=11、拆除 flags=3、状态变化 flags=2、调档 flags=3，
+     * 计划刻元件装配 flags=11、拆除 flags=3、状态变化 flags=2、调档 flags=3，
      * 四者 {@code & -34} 之后都是 {@code UPDATE_CLIENTS}。
      */
     private static final int SHAPE_FLAGS = Block.UPDATE_CLIENTS;
@@ -74,7 +74,7 @@ public final class FillingNotifications {
         boolean previousRedstone = FillingExtra.isRedstone(previous);
         boolean currentRedstone = FillingExtra.isRedstone(current);
 
-        // 一次写入可能同时"拆掉旧填充 + 装上另一类填充"（元件 ↔ 红石 ↔ 无）。
+        // 一次写入可能同时"拆掉旧填充 + 装上另一类填充"（计划刻元件 ↔ 红石 ↔ 无）。
         // 每一种旧填充都按原版"移除"口径发通道，每一种新填充都按原版"放置"口径发通道；
         // 这正是原版"先 removeBlock 再 setBlock"两次写入的通道总量。
         if (previousComponent && !currentComponent) {
@@ -98,31 +98,31 @@ public final class FillingNotifications {
     }
 
     // ------------------------------------------------------------------
-    // 元件：装配 / 拆除
+    // 计划刻元件：装配 / 拆除
     // ------------------------------------------------------------------
 
-    /** 元件装配：原版 {@code setBlock(pos, 元件, 11)} + {@code onPlace}。 */
+    /** 计划刻元件装配：原版 {@code setBlock(pos, 计划刻元件, 11)} + {@code onPlace}。 */
     private static void componentPlaced(ServerLevel level, BlockPos pos, int current, boolean insideBlockWrite) {
-        // onPlace → updateNeighborsInFront（元件特有，总是要发）。
+        // onPlace → updateNeighborsInFront（计划刻元件特有，总是要发）。
         ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
         if (insideBlockWrite) {
             return;
         }
-        // ① 邻居变化：原版来源是**旧方块**——元件不占状态时它就是宿主本身。
+        // ① 邻居变化：原版来源是**旧方块**——计划刻元件不占状态时它就是宿主本身。
         BlockState state = level.getBlockState(pos);
         level.updateNeighborsAt(pos, state.getBlock());
         // ② 形状更新。
         shapeUpdates(level, pos);
     }
 
-    /** 元件拆除：原版 {@code removeBlock(pos, false)} 的 {@code setBlock(pos, 空气, 3)}。 */
+    /** 计划刻元件拆除：原版 {@code removeBlock(pos, false)} 的 {@code setBlock(pos, 空气, 3)}。 */
     private static void componentRemoved(ServerLevel level, BlockPos pos, int previous, boolean insideBlockWrite) {
         // affectNeighborsAfterRemoval → updateNeighborsInFront。
         ScheduledTickComponents.updateNeighborsInFront(level, pos, previous);
         if (insideBlockWrite) {
             return;
         }
-        // ① 邻居变化：原版来源是**被移除的元件方块**。
+        // ① 邻居变化：原版来源是**被移除的计划刻元件方块**。
         Block block = ScheduledTickComponents.tickKey(previous);
         if (block != null) {
             level.updateNeighborsAt(pos, block);
@@ -132,7 +132,7 @@ public final class FillingNotifications {
     }
 
     // ------------------------------------------------------------------
-    // 元件：状态变化
+    // 计划刻元件：状态变化
     // ------------------------------------------------------------------
 
     private static void componentStateChanged(ServerLevel level, BlockPos pos, int previous, int current,
@@ -150,7 +150,7 @@ public final class FillingNotifications {
                 // setBlock(..., 2|3) 的 onPlace → updateNeighborsInFront。
                 ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
                 if (delay) {
-                    // setBlock(..., 3) 的 UPDATE_NEIGHBORS：来源是元件方块本身。
+                    // setBlock(..., 3) 的 UPDATE_NEIGHBORS：来源是计划刻元件方块本身。
                     Block key = ScheduledTickComponents.tickKey(current);
                     if (key != null) {
                         level.updateNeighborsAt(pos, key);
@@ -273,8 +273,8 @@ public final class FillingNotifications {
     /**
      * 原版 {@code Level.setBlock} 形状更新段里的 {@code newState.updateNeighbourShapes(this, pos, i & -34)}。
      * <p>
-     * 元件装/拆时宿主状态不变，old/new 两个状态的 neighbour 形状更新效果一致，只发一遍；
-     * {@code updateIndirectNeighbourShapes}（红石线的"对角跟随"）对元件宿主没有可观察副作用，
+     * 计划刻元件装/拆时宿主状态不变，old/new 两个状态的 neighbour 形状更新效果一致，只发一遍；
+     * {@code updateIndirectNeighbourShapes}（红石线的"对角跟随"）对计划刻元件宿主没有可观察副作用，
      * 红石填充那侧的间接更新由 {@link #cornerChanges} 覆盖。
      */
     private static void shapeUpdates(ServerLevel level, BlockPos pos) {
@@ -294,7 +294,7 @@ public final class FillingNotifications {
         return SHAPE_FLAGS;
     }
 
-    /** 供自检读取：该格是否是元件条目。 */
+    /** 供自检读取：该格是否是计划刻元件条目。 */
     public static boolean isComponentAt(ServerLevel level, BlockPos pos) {
         return FillingExtra.isScheduledTickComponent(FillingExtras.get(level, pos));
     }
@@ -304,7 +304,7 @@ public final class FillingNotifications {
         return RedstoneBlocks.hasRedstone(level, pos);
     }
 
-    /** 供自检读取：元件条目对应的 tick key。 */
+    /** 供自检读取：计划刻元件条目对应的 tick key。 */
     public static Block tickKeyForTest(int extra) {
         return ScheduledTickComponents.tickKey(extra);
     }

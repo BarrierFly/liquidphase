@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 信号输出（方案 C）：红石填充与元件填充都只存在于旁路表里，按坐标读取。
+ * 信号输出（方案 C）：红石填充与计划刻元件填充都只存在于旁路表里，按坐标读取。
  * <p>
  * 只挂带坐标的 {@code getSignal} / {@code getDirectSignal}。{@code isSignalSource()}
  * 没有坐标，**不改**——红石线连接判定改由 {@code RedStoneWireBlockMixin} 在

@@ -19,7 +19,7 @@ import net.minecraft.world.level.material.Fluids;
  * <b>0.2.6：填充种类不再由各调用点手写分支</b>。以前"这一格装着什么"在
  * {@code BlockItemMixin}、{@code FillingPlacementMixin}、{@code FallingBlockIntoWireMixin}、
  * {@code FillingCellReplaceMixin} 里各写一份 {@code wire / material / scheduled-tick component} 三分支，
- * 结果是元素（中继器/比较器/侦测器）被逐个调用点打补丁，任何一处漏改就少一条组装路径。
+ * 结果是计划刻元件（中继器/比较器/侦测器）被逐个调用点打补丁，任何一处漏改就少一条组装路径。
  * 现在统一到 {@link Cell} + {@link #cellOf(BlockState)}：判定与门控只有
  * {@link #cellOf(BlockState)} + {@link #canAbsorbCell}；写入由 {@link AbsorptionWrite#writeHost}
  * （吸收）/ {@link AbsorptionWrite#synthesize}（合成）与 {@link FillingHelper#fillWithFilling}、
@@ -116,7 +116,7 @@ public final class FillingAbsorption {
      * （{@code FallingBlockIntoWireMixin}）判定一律走这里；新增填充种类的判定只改这一处。
      * 写入不在本类，见 {@link #canAbsorbCell} 的说明。
      * <p>
-     * 顺序有意义：材料/线/元素都是"方块形态"，熔岩源是"流体形态"，放最后以免
+     * 顺序有意义：材料/线/计划刻元件都是"方块形态"，熔岩源是"流体形态"，放最后以免
      * 被同时带流体的宿主抢先判定。
      */
     public static Cell cellOf(BlockState state) {
@@ -146,7 +146,7 @@ public final class FillingAbsorption {
      * {@link org.liquidphase.redstone.RedstoneBlocks#setRedstoneFilling}。
      * <p>
      * 材料/熔岩走 {@link FillingHelper#canAcceptFilling}（现有填充相可替换性），
-     * 红石/元件走 {@link FillingHelper#canAcceptExtra}（条目为空 + 填充相为 none 或熔岩）。
+     * 红石/计划刻元件走 {@link FillingHelper#canAcceptExtra}（条目为空 + 填充相为 none 或熔岩）。
      * 0.2.6 之前这套"哪种格子用哪条门控"在四个调用点各写一遍，这就是"新加一种填充
      * 只对某几个路径生效"的来源。
      */

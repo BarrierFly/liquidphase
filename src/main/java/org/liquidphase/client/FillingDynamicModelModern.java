@@ -44,14 +44,14 @@ import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.filling.FillingHelper;
 
 /**
- * 动态填充/元件渲染（1.21.10+）：在 {@code BlockStateModel} 层给宿主模型追加几何。
+ * 动态填充/计划刻元件渲染（1.21.10+）：在 {@code BlockStateModel} 层给宿主模型追加几何。
  * <p>
  * 这一代 {@code BlockModelPart} 的 {@code emitQuads} 拿不到世界与坐标，所以"给 blockstate
  * 追加一个动态 part"行不通；改为用 {@code modifyBlockModelOnLoad} 把宿主状态模型包一层，
- * 在带坐标的 {@link FabricBlockStateModel#emitQuads} 里按旁路表发射红石外壳/元件子模型。
+ * 在带坐标的 {@link FabricBlockStateModel#emitQuads} 里按旁路表发射红石外壳/计划刻元件子模型。
  * <p>
  * 子模型只烘一次（{@link ModelBaker.SharedOperationKey}，每次资源重载一份），
- * 元件的 y 轴旋转与"逐列贴合宿主顶面"都在 {@link QuadEmitter#pushTransform} 里做。
+ * 计划刻元件的 y 轴旋转与"逐列贴合宿主顶面"都在 {@link QuadEmitter#pushTransform} 里做。
  */
 public final class FillingDynamicModelModern {
 
@@ -305,7 +305,7 @@ public final class FillingDynamicModelModern {
     private static final float INWARD = 1.0F / 64.0F;
 
     /**
-     * 旋转并按列抬升一个元件小面（只用于中继器/比较器；侦测器已按朝向预烘焙）。
+     * 旋转并按列抬升一个计划刻元件小面（只用于中继器/比较器；侦测器已按朝向预烘焙）。
      * <p>
      * 子模型已经按 1/16 像素列切好，所以每个小面只取**一个**列高度、整面刚性平移
      * （而不是逐顶点插值）：这样跨台阶时每个像素列都真正搭在宿主顶面上，

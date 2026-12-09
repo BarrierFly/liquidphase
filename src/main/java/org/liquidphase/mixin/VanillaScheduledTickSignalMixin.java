@@ -25,7 +25,7 @@ public abstract class VanillaScheduledTickSignalMixin {
         boolean diodesOnly = (Object) this instanceof RepeaterBlock;
         // 原版首参是被读取的源格；旁路条目就在源格本身。
         if (!FillingExtra.isEmpty(FillingExtras.get(level, pos))) {
-            // controlInput 的 pos 是读取方（元件宿主）格，这里从源格回退一格。
+            // controlInput 的 pos 是读取方（计划刻元件宿主）格，这里从源格回退一格。
             BlockPos reader = pos.relative(side.getOpposite());
             cir.setReturnValue(liquidphase$controlInput(level, reader, side, diodesOnly));
         }
@@ -50,7 +50,7 @@ public interface VanillaScheduledTickSignalMixin {
         if (FillingExtra.isEmpty(FillingExtras.get(level, pos))) {
             return;
         }
-        // controlInput 的 pos 是读取方（元件宿主）格，这里从源格回退一格。
+        // controlInput 的 pos 是读取方（计划刻元件宿主）格，这里从源格回退一格。
         BlockPos reader = pos.relative(side.getOpposite());
         cir.setReturnValue(liquidphase$controlInput(level, reader, side, diodesOnly));
     }

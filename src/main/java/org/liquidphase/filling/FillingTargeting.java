@@ -123,20 +123,20 @@ public final class FillingTargeting {
             || org.liquidphase.filling.FillingExtra.isRedstone(org.liquidphase.filling.FillingExtras.get(level, pos));
     }
 
-    /** {@return 该格是否带元件填充（元件先于宿主被破坏）} */
+    /** {@return 该格是否带计划刻元件填充（计划刻元件先于宿主被破坏）} */
     public static boolean isComponentMineable(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
         return org.liquidphase.filling.FillingExtra.isScheduledTickComponent(org.liquidphase.filling.FillingExtras.get(level, pos));
     }
 
     /**
-     * {@return 玩家是否正瞄准该格的**元件**（G-瞄准 (c)，用户口径：宿主任意朝上的面都算元件）}
+     * {@return 玩家是否正瞄准该格的**计划刻元件**（G-瞄准 (c)，用户口径：宿主任意朝上的面都算计划刻元件）}
      * <p>
      * 规则（见 {@code ScheduledTickComponents#isTargeted}）：
      * <ul>
      *   <li>侦测器：整格命中即算（原版侦测器轮廓就是整格），**始终先被瞄准**；</li>
      *   <li>中继器/比较器：命中宿主形状且命中面朝上才算；侧面/底面算宿主。</li>
      * </ul>
-     * 与 {@link #isFillingTarget} 互斥：元件比固体填充/红石填充更"外层"，所以先判元件。
+     * 与 {@link #isFillingTarget} 互斥：计划刻元件比固体填充/红石填充更"外层"，所以先判计划刻元件。
      */
     public static boolean isComponentTarget(Player player, Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
@@ -144,7 +144,7 @@ public final class FillingTargeting {
         if (!org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)) {
             return false;
         }
-        // 元件总是"从上方看"，与固体填充/红石填充的观察者视角口径一致；射线端点用同一交互距离。
+        // 计划刻元件总是"从上方看"，与固体填充/红石填充的观察者视角口径一致；射线端点用同一交互距离。
         return org.liquidphase.scheduledtick.ScheduledTickComponents.isTargeted(player, level, pos, state, extra);
     }
 

@@ -31,14 +31,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *       （客户端经流体射线指到液体后按瞬挖流程发包，服务端在此收口）。</li>
  *   <li>直接挖填充：破坏完成（destroyBlock）时若瞄准的是固体填充区域 → 只移除填充、掉落填充材料，
  *       宿主保留；挖掘速度已由 BlockStateBaseMixin 的 getDestroyProgress 按伪状态同步。</li>
- *   <li>拆元件（0.2.7，G）：按"是否瞄准元件"决定拆元件还是拆宿主；元件按自身硬度/工具/创造口径
+ *   <li>拆计划刻元件（0.2.7，G）：按"是否瞄准计划刻元件"决定拆计划刻元件还是拆宿主；计划刻元件按自身硬度/工具/创造口径
  *       掉落（与 {@code ScheduledTickComponents.mine} 同源）。</li>
  * </ul>
  * <p>
- * 元件与宿主同格：改写后的判定顺序是
- * ① 瞄准元件（侦测器整格 / 中继器·比较器命中朝上的面）→ 拆元件、宿主保留；
+ * 计划刻元件与宿主同格：改写后的判定顺序是
+ * ① 瞄准计划刻元件（侦测器整格 / 中继器·比较器命中朝上的面）→ 拆计划刻元件、宿主保留；
  * ② 否则瞄准确实是固体填充/红石填充 → 挖填充；
- * ③ 都不是 → 原版破坏宿主（元件按实体化后能否存活留下真实元件方块或掉物品）。
+ * ③ 都不是 → 原版破坏宿主（计划刻元件按实体化后能否存活留下真实计划刻元件方块或掉物品）。
  */
 @Mixin(ServerPlayerGameMode.class)
 public abstract class ServerPlayerGameModeMixin {
@@ -79,7 +79,7 @@ public abstract class ServerPlayerGameModeMixin {
         Level level = this.liquidphase$level();
         BlockState state = level.getBlockState(pos);
 
-        // ① 瞄准元件 → 拆元件、宿主保留。遮挡判断用"元件是否被瞄准"而不是"格子里有没有元件"，
+        // ① 瞄准计划刻元件 → 拆计划刻元件、宿主保留。遮挡判断用"计划刻元件是否被瞄准"而不是"格子里有没有计划刻元件"，
         //    这样拆宿主不再需要点两次（G-瞄准 (c)）。
         if (FillingTargeting.isComponentMineable(level, pos) && FillingTargeting.isComponentTarget(this.player, level, pos)) {
             FillingTargeting.mineFilling(this.player, level, pos, state);
@@ -97,7 +97,7 @@ public abstract class ServerPlayerGameModeMixin {
     /**
      * 普通宿主破坏时保持原版宿主掉落。
      * <p>
-     * 原位保留填充会在移除回调里用 {@code setBlock} 把冰/黑曜石/红石线/元件写回同一格；
+     * 原位保留填充会在移除回调里用 {@code setBlock} 把冰/黑曜石/红石线/计划刻元件写回同一格；
      * {@code LevelChunk.setBlockState} 随后发现格子已不是刚写入的空气，返回 null，
      * 于是 {@code Level.removeBlock} 返回 false，原版 {@code destroyBlock} 会跳过
      * {@code block.playerDestroy}（宿主战利品）。
@@ -122,7 +122,7 @@ public abstract class ServerPlayerGameModeMixin {
             && (FillingHelper.getFilling(before) != Filling.NONE || !FillingExtra.isEmpty(extra))) {
             BlockState target = FillingRetention.materializedState(before, extra);
             if (target != null && after.getBlock() == target.getBlock()) {
-                // 移除回调把填充实体化/写成红石线或真实元件了；按原版“移除成功”继续走宿主掉落。
+                // 移除回调把填充实体化/写成红石线或真实计划刻元件了；按原版“移除成功”继续走宿主掉落。
                 return true;
             }
         }

@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 原版可替换语义不变；流体重载 {@code canBeReplaced(BlockState, Fluid)} 不在本注入点
  * （水流/熔岩走容器路径）。
  * <p>
- * ⚠️ **元件物品故意不在这里放行**：元件装配走 {@code BlockItemMixin#place} 头部的拦截
+ * ⚠️ **计划刻元件物品故意不在这里放行**：计划刻元件装配走 {@code BlockItemMixin#place} 头部的拦截
  * （先于 {@code context.canPlace()}），宿主格必须保持"不可替换"，否则放下时会覆盖宿主。
  */
 @Mixin(BlockBehaviour.BlockStateBase.class)

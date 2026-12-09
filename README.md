@@ -2,7 +2,7 @@
 
 **中文** | [English](#english)
 
-中文部分约 3250 字，英文部分约 1670 词，各需要 7~11 分钟阅读。LICENSE 71 词，阅读需 1 分钟以内。
+中文部分约 3440 字，英文部分约 1800 词，各需要 8~12 分钟阅读。LICENSE 75 词，阅读需 1 分钟以内。
 
 让可含水方块能持有一个除水外的**填充相**：
 熔岩、黑曜石、冰、霜冰，以及在宿主表面工作的红石线 / 中继器 / 比较器 / 侦测器。
@@ -22,11 +22,11 @@
 
   > 台阶/蜡烛/营火/干化恶魂等自己覆写了 `placeLiquid` 的宿主由专门 mixin 接管熔岩分支。
 
-- **充水冲落**：水会冲掉宿主里的**可冲落填充相**（目前即红石元件）；冰/霜冰/黑曜石/熔岩不可冲。
+- **充水冲落**：水会冲掉宿主里的**可冲落填充相**（目前即红石填充与计划刻元件）；冰/霜冰/黑曜石/熔岩不可冲。
 
-- **右键调档**：宿主自己没有使用键交互时，右键它就能调所含元件档位——
+- **右键调档**：宿主自己没有使用键交互时，右键它就能调所含计划刻元件的档位——
   中继器延迟 1→2→3→4→1、比较器在比较/减法之间切换。宿主自带使用键交互的（箱子、告示牌、
-  活板门、光源方块……）保持原版行为；手持方块右键仍是放置、手持元件右键仍是装配。
+  活板门、光源方块……）保持原版行为；手持方块右键仍是放置、手持计划刻元件右键仍是装配。
   潜行右键不受影响。
 
 - **凝固**：含熔岩方块旁边出现水 → 含熔岩变为**含黑曜石**，伴随嘶声粒子。
@@ -44,7 +44,7 @@
 - **碰撞**：宿主方块和填充相独立生效；红石填充不加碰撞。
 
 - **输入/输出按宿主相应面露出判定**：红石/中继器/比较器的输入/输出、中继器/比较器的侧向输入、
-  比较器的容量检测、侦测器的观察面/输出面都会被宿主方块相应方向的完整表面拦截；红石线也能连接到元件宿主
+  比较器的容量检测、侦测器的观察面/输出面都会被宿主方块相应方向的完整表面拦截；红石线也能连接到计划刻元件宿主
   （中继器/比较器的输入与输出面、侦测器的输出面）。
 
 - **填充的 FluidState 出口**
@@ -63,9 +63,9 @@
   由注入器补上该布尔属性。
 
 - **填充相不随活塞或下落方块移动**：黑曜石填充相一律推不动；其余填充相被推/拉走时
-  留在原格（被覆盖/摧毁 → 弹出物品；被清空 → 按存活条件保留或掉落），红石元件条目同样不随动。
+  留在原格（被覆盖/摧毁 → 弹出物品；被清空 → 按存活条件保留或掉落），红石填充与计划刻元件条目同样不随动。
   下落方块（钟乳石、脚手架等）在起点保留填充，实体本身被剥掉填充，落地后不再携带。
-  粘性拉回/剩余清格时元件填充在能存活时留下真实元件方块，否则掉物品。
+  粘性拉回/剩余清格时计划刻元件填充在能存活时留下真实计划刻元件方块，否则掉物品。
 
 ### 功能二：炼药锅（仅服务端，原版方块可表达的部分）
 
@@ -95,7 +95,7 @@
 
 | 功能 | 双端必装 | 仅服务端 |
 | --- | --- | --- |
-| 功能一（填充属性、含熔岩/冰/黑曜石/霜冰、红石填充、元件填充） | ✅ | — |
+| 功能一（填充属性、含熔岩/冰/黑曜石/霜冰、红石填充、计划刻元件填充） | ✅ | — |
 | 功能二（炼药锅转化、发射器、漏斗） | — | ✅ |
 | 功能三（液体物品、桶左键挖掘、准星射线） | ✅ | — |
 
@@ -112,15 +112,16 @@
 6. 拿红石粉点楼梯 → 楼梯变成**含红石线的楼梯**（红石外壳按功率着色）。
    也可以反过来：把楼梯/台阶等可含水方块**放进红石线所在的那一格**，那条线就被吸进宿主、
    变成含红石填充的方块（功率沿原线）。
-7. **普通右键**宿主（下半砖、下半楼梯等顶面留有空腔的宿主），手持中继器/比较器/侦测器
-   → 元件贴到宿主表面。**潜行右键**仍是原版"把元件放在宿主上面一格"（需要真实元件方块时用它）。
-   点**旁边**的方块、让元件"落进"宿主格也能装配（与冰/黑曜石/红石粉的手势一致）；
-   发射器/命令/其它 mod 放下元件物品同样会装配（不要求有玩家）。
-   左键元件先拆元件并掉落对应物品，宿主保留。元件只能放在顶面有空腔的宿主上
-   （整格方块、上半砖放不下）。
+7. **普通右键**宿主，手持中继器/比较器/侦测器 → 计划刻元件贴到宿主表面。
+   **潜行右键**仍是原版"把计划刻元件放在宿主上面一格"（需要真实计划刻元件方块时用它）。
+   任何相容宿主都能装配（下半砖、下半楼梯、整格方块、上半砖都行）。整格方块的所有面都是完整整面，
+   装在上面的计划刻元件没有可用的输入/输出面；上半砖只有顶面是完整整面，其余面仍可输入/输出。
+   点**旁边**的方块、让计划刻元件"落进"宿主格也能装配（与冰/黑曜石/红石粉的手势一致）；
+   发射器/命令/其它 mod 放下计划刻元件物品同样会装配（不要求有玩家）。
+   左键计划刻元件会先拆下它并掉落对应物品，宿主保留。
    装好之后再**普通右键**（宿主本身没有使用键交互时）可以调档：
    中继器延迟 1→2→3→4→1、比较器在比较/减法之间切换。
-   给含红石填充/元件的宿主**充水**时，水会把它们冲落成对应物品（红石粉/元件物品）后正常含水。
+   给含红石填充/计划刻元件的宿主**充水**时，水会把它们冲落成对应物品（红石粉/计划刻元件物品）后正常含水。
 8. 拿空桶**左键**水锅/熔岩锅 → 整锅拆空、掉落"水"/"熔岩"物品；**锅本身保留**。
    只有满锅才能取（水锅必须是 3 级）；右键对着锅不再取水。
 
@@ -128,7 +129,7 @@
 
 ## 兼容性注意
 
-- **移除本 mod 会丢失所有填充相**（含熔岩/冰/黑曜石/红石填充）与旁路表里的元件；
+- **移除本 mod 会丢失所有填充相**（含熔岩/冰/黑曜石/红石填充）与旁路表里的计划刻元件；
   `world/data/liquidphase_<dimension>.dat` 也不会再被读取。
 - 本 mod 独占"填充相"语义，**不兼容 Fluidlogged 这类通用 fluidlogged mod **。
 - **与第三方资源包自动兼容**：资源包覆盖宿主 blockstate
@@ -155,8 +156,8 @@
 ## 已知限制
 
 1. **旧存档不兼容**：`filling` 的取值域已变更（8 个材料类别），旧状态无法映射。
-2. **元件只能放在有顶面空腔的宿主**：下半砖/下半楼梯等可以（足迹内存在 `top < 1` 的列），
-   整格方块、上半砖拒绝。
+2. **整格方块上的计划刻元件没有可用的输入/输出面**：整格方块与整格宿主的所有面都是完整整面，
+   装在上面的计划刻元件不会输入或输出；上半砖只有顶面是完整整面，其余面仍可输入/输出。
 6. **含固体填充的传送门会被整格碰撞堵住**：下界门/末地门/末地折跃门都是相容宿主，
    冰/霜冰/黑曜石填充按通用规则给整格碰撞。
 4. **Sodium/光影**：渲染走 Fabric Rendering API（Indigo），未承诺 Sodium 兼容。
@@ -165,14 +166,15 @@
     基岩锁条（替换活动杆、固定杆保留），未锁定态仍是两根杆。杆/红条/锁条按
     1/16 像素列各自贴在宿主顶面；在楼梯上，高半格那一侧的杆会随顶面升到方块顶面之上
     （这就是"每像素搭在相应最高处"的直接结果）。
-14. 元件填充与原版独立方块的行为差异：
-    - **元件宿主格的 `isSignalSource()` 仍是 false**：无坐标的状态级判定做不到按格等价。
-      两个原版调用点已按坐标补齐（元件格**禁止刷怪**——半砖上的元件会让整格禁止刷怪，
-      与原版元件所在格一致；铁轨朝向按"恰好 3 个潜在连接 + 旁边是元件宿主"更新）；
+14. 计划刻元件填充与原版独立方块的行为差异：
+    - **计划刻元件宿主格的 `isSignalSource()` 仍是 false**：无坐标的状态级判定做不到按格等价。
+      两个原版调用点已按坐标补齐（计划刻元件格**禁止刷怪**——半砖上的计划刻元件会让整格禁止刷怪，
+      与原版计划刻元件所在格一致；铁轨朝向按"恰好 3 个潜在连接 + 旁边是计划刻元件宿主"更新）；
       **任意第三方 mod 直接调 `isSignalSource()`** 的那条做不到，仍需视为差异。
-    - **侦测器不提供碰撞**（原版是整格碰撞），这是"元件贴在宿主表面"表示法的有意取舍；
+    - **侦测器不提供碰撞**（原版是整格碰撞），这是"计划刻元件贴在宿主表面"表示法的有意取舍；
       中继器/比较器同样不加碰撞。
-    - **元件仍然只能放在有顶面空腔的宿主**（下半砖/下半楼梯等；整格方块/上半砖拒绝）。
+    - **计划刻元件可以放在任何相容宿主上**（含整格方块、上半砖）；整格方块上装出来的计划刻元件没有可用的
+      输入/输出面（上半砖保留除顶面外的面）。
 15. **1.21.11 的 `TryFindLand`** 仍会把含填充格当作“有流体”而拒绝作为寻陆目标；
     26.3 已改用方块状态入口，不受影响。这是 AI 寻路的轻微差异，不影响玩家机制。
 
@@ -192,7 +194,7 @@ One block = the host block itself + at most one filling.
 
   > Hosts that override `placeLiquid` themselves (slabs, candles, campfires, dried ghasts…) get their lava branch handled by a dedicated mixin.
 
-- **Water flushing**: water flushes a **washable** filling (currently the redstone components); ice / frosted ice / obsidian / lava cannot be flushed.
+- **Water flushing**: water flushes a **washable** filling (currently redstone and scheduled-tick components); ice / frosted ice / obsidian / lava cannot be flushed.
 - **Right-click tuning**: when the host has no use-key interaction of its own, right-clicking it cycles the
   contained repeater's delay (1→2→3→4→1) or the comparator's mode (compare↔subtract). Hosts that consume the click
   (chests, signs, trapdoors, light blocks…) keep vanilla behaviour; a block in hand still places and a scheduled-tick component in hand
@@ -227,7 +229,7 @@ One block = the host block itself + at most one filling.
 - **Fillings never travel with pistons or falling blocks**: an obsidian filling is unpushable; other fillings stay at the origin cell
   when pushed/pulled (covered/destroyed → items pop; cleared → retained or dropped by survival), and redstone/component entries likewise.
   Falling blocks (pointed dripstone, scaffolding, …) keep the filling at the origin, the entity itself is stripped, and it no longer carries
-  the filling after landing. On the pull/clear path, a component filling stays as a real component block when it can survive, otherwise its item drops.
+  the filling after landing. On the pull/clear path, a scheduled-tick component filling stays as a real component block when it can survive, otherwise its item drops.
 
 ### Feature 2 — cauldron behaviour (server-side only, vanilla-representable part)
 
@@ -285,8 +287,8 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
 ### Known limitations
 
 1. **Old worlds are incompatible**: the `filling` value domain changed (8 material classes); old states cannot be mapped.
-2. **Scheduled-tick components only fit hosts with top-face cavity**: bottom slabs / bottom stairs work (some column has `top < 1`);
-   full blocks and top slabs are refused.
+2. **Scheduled-tick components on full-cube hosts have no usable I/O face**: every face of a full-cube host is a full square,
+   so a component there neither reads nor outputs; a top slab has only its top face full, so its other faces still work.
 3. **Portals containing a solid filling are blocked by full-cube collision**: nether portals / end portals / end gateways are
    filling-capable hosts, and ice/frosted ice/obsidian apply the usual full-cube collision.
 4. **Sodium / shaders**: rendering uses the Fabric Rendering API (Indigo); Sodium compatibility is not promised.
@@ -304,7 +306,8 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
      calling `isSignalSource()` directly** still sees a difference.
    - **Observers provide no collision** (vanilla is a full cube) — an intentional trade-off of the
      "scheduled-tick component drawn on the host surface" representation; repeaters/comparators add no collision either.
-   - **Scheduled-tick components still require a top-face cavity** in the host (bottom slabs/stairs yes; full blocks/top slabs no).
+   - **Scheduled-tick components can be placed on any filling-capable host**, including full blocks and top slabs; on a full-cube
+     host every face is full, so the component has no usable I/O face (top slabs keep their other faces).
 8. **`TryFindLand` on 1.21.11** still sees a filled cell as non-empty and refuses it as a land target;
    26.3 reads the block-state entry and is unaffected. This only changes a minor AI path.
 

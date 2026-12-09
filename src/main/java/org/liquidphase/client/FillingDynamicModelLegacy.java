@@ -36,10 +36,10 @@ import org.liquidphase.scheduledtick.ScheduledTickRenderSupport;
 import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.filling.FillingHelper;
 
-// 动态填充/元件渲染（1.19.4–1.21.1）：注册一个自定义 unbaked 模型接管
+// 动态填充/计划刻元件渲染（1.19.4–1.21.1）：注册一个自定义 unbaked 模型接管
 // liquidphase:block/dynamic，由 blockstate 里的无条件 part 触发。
 // 这一代 FRAPI 的 emitBlockQuads(view, state, pos, random, ctx) 自带世界与坐标，
-// 可以直接按旁路表发射红石外壳/元件子模型，并用 ctx.pushTransform 做旋转与逐列抬升。
+// 可以直接按旁路表发射红石外壳/计划刻元件子模型，并用 ctx.pushTransform 做旋转与逐列抬升。
 //
 // 这个文件整体包在注释里（活动版本 1.21.11 不编译它）。因此：
 //  - 不要在里面写块注释，也不要用嵌套的 //? 分支（会提前闭合外层注释）；
@@ -290,7 +290,7 @@ public final class FillingDynamicModelLegacy {
         return overlayCutout;
     }
 
-    // 旋转并按列抬升一个元件小面（只用于中继器/比较器；侦测器已按朝向预烘焙）。
+    // 旋转并按列抬升一个计划刻元件小面（只用于中继器/比较器；侦测器已按朝向预烘焙）。
     // 子模型已经按 1/16 像素列切好，所以每个小面只取一个列高度、整面刚性平移
     // （而不是逐顶点插值）：这样跨台阶时每个像素列都真正搭在宿主顶面上，
     // 同一根杆/红条内部允许逐列落差。侧立面用面法线朝内偏移半格取样，避免正好落在

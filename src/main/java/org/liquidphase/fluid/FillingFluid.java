@@ -34,14 +34,14 @@ public abstract class FillingFluid extends Fluid {
         this.filling = filling;
     }
 
-    /** {@return 该流体对应的存储类别；红石/元件流体返回 {@link Filling#NONE}} */
+    /** {@return 该流体对应的存储类别；红石/计划刻元件流体返回 {@link Filling#NONE}} */
     public final Filling filling() {
         return this.filling;
     }
 
     @Override
     public Item getBucket() {
-        // 只有水和熔岩有桶形态；固体/红石/元件填充不能靠桶收。
+        // 只有水和熔岩有桶形态；固体/红石/计划刻元件填充不能靠桶收。
         return Items.AIR;
     }
 
@@ -109,7 +109,7 @@ public abstract class FillingFluid extends Fluid {
         return Optional.empty();
     }
 
-    /** {@return 该填充被水冲落时是否弹出物品（目前只有红石与元件）} */
+    /** {@return 该填充被水冲落时是否弹出物品（目前只有红石与计划刻元件）} */
     public boolean isWashable() {
         return false;
     }

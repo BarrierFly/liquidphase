@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 右键调元件档位（0.2.5）。
+ * 右键调计划刻元件的档位（0.2.5）。
  * <p>
  * 目标：宿主本身**没有使用键交互**时，右键它就能调所含中继器/比较器的档位
  * （中继器 1→2→3→4→1、比较器 compare/subtract）。宿主自己已经有使用键交互的
@@ -35,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * </ul>
  * 判定放在"整个 useItemOn 已经返回、且没有消费这次点击"这个唯一共同位置：
  * 只要物品自身/宿主没有消费点击，就轮到调档。这与原版"物品不消费时回落到方块默认交互"
- * 的语义一致，也不会和"手持方块右键放置""手持元件右键装配"抢点击
+ * 的语义一致，也不会和"手持方块右键放置""手持计划刻元件右键装配"抢点击
  * （那两条路径都会返回消费，注入点直接放行）。
  * <p>
  * 客户端不做任何预测：调档只写旁路表，由服务端广播 {@code extra_update} 后客户端重画，

@@ -193,7 +193,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             shot(context, sp, bright, -3.5, 1.0, 1.2, 0.5, 1.0, 4.5, "fence_redstone_oblique");
             shot(context, sp, bright, 0.5, 3.2, 4.5, 0.5, 0.0, 4.5, "fence_redstone_topdown");
             shot(context, sp, dark, -3.5, 1.0, 1.2, 0.5, 1.0, 4.5, "fence_redstone_power0");
-            // 元件场景（x+36, z+20..22）：斜视近景 + 俯视，便于人工复核杆/红条/五官/输出口。
+            // 计划刻元件场景（x+36, z+20..22）：斜视近景 + 俯视，便于人工复核杆/红条/五官/输出口。
             shot(context, sp, bright.offset(36, 0, 20), 2.0, 1.4, 3.0, 0.5, 0.55, 1.0,
                 "scheduled_tick_oblique");
             shot(context, sp, bright.offset(36, 0, 20), 0.5, 2.6, 2.6, 0.5, 0.2, 1.0,
@@ -314,7 +314,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             };
             mesh.clear();
             RandomSource random = RandomSource.create();
-            // 1.21.11 的动态模型在带坐标的 emitQuads 里按旁路表发射红石外壳/元件几何，
+            // 1.21.11 的动态模型在带坐标的 emitQuads 里按旁路表发射红石外壳/计划刻元件几何，
             // 不能用 collectParts（那一层拿不到坐标，只会返回宿主模型）。
             ((FabricBlockStateModel) model).emitQuads(mesh.emitter(), mc.level, pos, state, random,
                 direction -> false);
@@ -362,7 +362,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         return out;
     }
 
-    /** 元件场景：三个下半砖，各放一个侦测器/中继器/比较器元件（方案 C）。 */
+    /** 计划刻元件场景：三个下半砖，各放一个侦测器/中继器/比较器计划刻元件（方案 C）。 */
     private static void buildScheduledTickScene(MinecraftServer server, BlockPos origin) {
         ServerLevel level = server.getLevel(Level.OVERWORLD);
         if (level == null) {
@@ -380,7 +380,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         };
         for (int i = 0; i < kinds.length; i++) {
             BlockPos pos = origin.offset(36, 0, 20 + i);
-            // 薄地板：只为截图有参照，不影响元件信号。
+            // 薄地板：只为截图有参照，不影响计划刻元件信号。
             for (int dx = -2; dx <= 2; dx++) {
                 for (int dz = -2; dz <= 2; dz++) {
                     level.setBlockAndUpdate(pos.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
@@ -405,7 +405,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             Blocks.REDSTONE_BLOCK.defaultBlockState());
         level.updateNeighborsAt(repeaterPos, Blocks.SMOOTH_STONE_SLAB);
         // 侦测器观察面（EAST）邻居变化：updateShape → 2 tick 后 powered。
-        // 坐标必须与上面元件场景一致（x+36）；旧值 x+4 差 32 格，邻居变化从未落到侦测器上。
+        // 坐标必须与上面计划刻元件场景一致（x+36）；旧值 x+4 差 32 格，邻居变化从未落到侦测器上。
         BlockPos observerPos = origin.offset(36, 0, 21);
         level.setBlockAndUpdate(observerPos.relative(net.minecraft.core.Direction.EAST),
             Blocks.STONE.defaultBlockState());
@@ -805,7 +805,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
     private enum RemovalKind {
         MATERIAL,
         REDSTONE,
-        ELEMENT
+        SCHEDULED_TICK
     }
 
     /**
@@ -814,7 +814,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
      * 这条回归在本轮抓到的根因：0.3.0 的填充流体出口让客户端挖掘预测解析出真实填充方块，
      * ack 还原（{@code ClientLevel.syncBlockState(pos, 预测前宿主, 19)}）走 3 参
      * {@code Level.setBlock} 时被 {@code FillingPlacementMixin} 当成普通写入二次吸收，
-     * 把服务端刚移除的填充写了回去（材料回退成 {@code filling=obsidian}，红石/元件条目复活）。
+     * 把服务端刚移除的填充写了回去（材料回退成 {@code filling=obsidian}，红石/计划刻元件条目复活）。
      * 所以除了网格断言，这里还必须同时断言**客户端数据收敛**，否则"网格按错误数据重建"也会
      * 被 indexCount 对比判为通过。
      * <p>
@@ -823,7 +823,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
      * 即"数据正确但网格没重画"的客户端 desync。
      * <p>
      * 为什么不能只看 mesh 引用是否变化：客户端挖掘预测本身就会标脏并重画一次（预测态是真实
-     * 冰/黑曜石/红石线/元件方块）；即使最终 ack 还原没有标脏，引用也已经换过一次，断言会假通过。
+     * 冰/黑曜石/红石线/计划刻元件方块）；即使最终 ack 还原没有标脏，引用也已经换过一次，断言会假通过。
      */
     private static List<String> runMiningRemovalRegression(ClientGameTestContext context,
             TestSingleplayerContext sp, BlockPos origin) {
@@ -833,7 +833,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         out.addAll(runRemovalCase(context, sp, origin.offset(-32, 0, 16),
             RemovalKind.REDSTONE, "redstone-slab"));
         out.addAll(runRemovalCase(context, sp, origin.offset(-32, 0, 32),
-            RemovalKind.ELEMENT, "repeater-slab"));
+            RemovalKind.SCHEDULED_TICK, "repeater-slab"));
         out.addAll(runRemoteRemovalCase(context, sp, origin.offset(-32, 0, 48),
             "remote-clear-obsidian"));
         return out;
@@ -859,7 +859,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         switch (kind) {
             case MATERIAL -> level.setBlockAndUpdate(pos, FillingHelper.withFilling(host, Filling.OBSIDIAN));
             case REDSTONE -> RedstoneBlocks.setRedstoneFillingExact(level, pos, host, 7);
-            case ELEMENT -> ScheduledTickComponents.place(level, pos, host, FillingExtra.Kind.REPEATER, Direction.NORTH);
+            case SCHEDULED_TICK -> ScheduledTickComponents.place(level, pos, host, FillingExtra.Kind.REPEATER, Direction.NORTH);
         }
     }
 
@@ -895,7 +895,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         return switch (kind) {
             case MATERIAL -> FillingHelper.getFilling(state) == Filling.OBSIDIAN;
             case REDSTONE -> FillingExtra.isRedstone(extra);
-            case ELEMENT -> FillingExtra.isScheduledTickComponent(extra);
+            case SCHEDULED_TICK -> FillingExtra.isScheduledTickComponent(extra);
         };
     }
 
@@ -927,7 +927,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
             return switch (kind) {
                 case MATERIAL, REDSTONE -> FillingTargeting.isFillingTarget(player, level, pos);
-                case ELEMENT -> FillingTargeting.isComponentTarget(player, level, pos);
+                case SCHEDULED_TICK -> FillingTargeting.isComponentTarget(player, level, pos);
             };
         });
         out.add("removal " + name + " before: state=" + context.computeOnClient(client ->
@@ -1127,11 +1127,11 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
      * ——只有恰逢同 section 其它方块状态变化（邻线功率、放/挖方块）或区块重载时才重画。
      * <p>
      * 0.2.7 起"写表"也会按原版一次 {@code setBlock} 的通知口径走，所以用**红石功率**做观测对象
-     * 会被邻居重算回真实值（这正是 A 修好的行为）。这里改成写一个**不会被重算**的元件档位
+     * 会被邻居重算回真实值（这正是 A 修好的行为）。这里改成写一个**不会被重算**的计划刻元件参数
      * （中继器 DELAY 1 → 3）：它同样只改旁路表、不改方块状态，用来继续钉住"表写入必须重画"。
      * <p>
      * 观测对象是该 section 已上传的 {@link SectionMesh} 引用：重画完成后引用必然被替换。
-     * 场景内没有其它重画源——元件场景放在 x+36（隔开两个 section），观测窗内时间固定在正午、
+     * 场景内没有其它重画源——计划刻元件场景放在 x+36（隔开两个 section），观测窗内时间固定在正午、
      * 玩家静止、无方块更新。
      *
      * @return 失败描述；{@code null} = 通过（档位已恢复，不影响后续截图）
@@ -1153,7 +1153,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         if (!FillingExtra.isScheduledTickComponent(before)) {
             return "rebuild FAIL no component entry at " + pos + " (got " + FillingExtra.describe(before) + ")";
         }
-        // 服务端只改旁路表里的元件档位（DELAY）：不改方块状态、不写死任何会被邻居重算的字段。
+        // 服务端只改旁路表里的计划刻元件参数（DELAY）：不改方块状态、不写死任何会被邻居重算的字段。
         sp.getServer().runOnServer(server -> {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
             if (level != null) {

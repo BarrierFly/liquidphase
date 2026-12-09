@@ -176,7 +176,7 @@ public final class FillingExtraClientSync {
         markDirty(pos);
     }
 
-    /** 让包含该格的 section 重新构建（填充/元件的几何从 FRAPI 模型按坐标发射）。 */
+    /** 让包含该格的 section 重新构建（填充/计划刻元件的几何从 FRAPI 模型按坐标发射）。 */
     public static void markDirty(BlockPos pos) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {

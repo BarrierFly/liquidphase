@@ -49,7 +49,7 @@ public final class AbsorptionWrite {
         return success;
     }
 
-    /** B7：真实元件/线写进宿主格，不替换宿主，按凭空出现处理。 */
+    /** B7：真实计划刻元件/线写进宿主格，不替换宿主，按凭空出现处理。 */
     public static boolean synthesize(Level level, BlockPos pos, BlockState host, FillingAbsorption.Cell cell) {
         if (cell.isRedstone()) {
             org.liquidphase.redstone.RedstoneBlocks.setRedstoneFilling(level, pos, host);

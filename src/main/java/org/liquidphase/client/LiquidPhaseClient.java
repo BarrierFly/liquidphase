@@ -25,7 +25,7 @@ public final class LiquidPhaseClient implements ClientModInitializer {
         if (org.liquidphase.LiquidPhaseConfig.get().fillingEnabled) {
             org.liquidphase.sync.FillingExtraClientSync.register();
         }
-        // 方案 C：按坐标发射红石外壳/元件几何。
+        // 方案 C：按坐标发射红石外壳/计划刻元件几何。
         //? if 1.19.4 || 1.20.1 || 1.21.1 {
         /*FillingDynamicModelLegacy.register();
          *///?} else {

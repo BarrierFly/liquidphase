@@ -77,7 +77,7 @@ public abstract class BlockStateBaseMixin {
             cir.setReturnValue(FillingTargeting.pseudoState(self, extra).getDestroyProgress(player, level, pos));
             return;
         }
-        // 元件（G-硬度 (b)）：按"原版元件方块自己"的硬度算——中继器/比较器 instabreak、
+        // 计划刻元件（G-硬度 (b)）：按"原版计划刻元件方块自己"的硬度算——中继器/比较器 instabreak、
         // 侦测器 strength(3.0)+requiresCorrectToolForDrops；与宿主是什么无关。
         if (org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)
             && level instanceof net.minecraft.world.level.Level actualLevel
@@ -142,14 +142,14 @@ public abstract class BlockStateBaseMixin {
         if (FillingHelper.getFilling(self).isFrosted()) {
             FillingHelper.frostedScheduledTick(level, pos, self, random);
         }
-        // 红石填充的计划刻仍挂在宿主方块上（红石线本身也在宿主状态里体现，与元件不同）。
+        // 红石填充的计划刻仍挂在宿主方块上（红石线本身也在宿主状态里体现，与计划刻元件不同）。
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
         if (org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
             org.liquidphase.redstone.RedstoneBlocks.tick(level, pos, self);
         }
-        // 元件**不再**由宿主 tick 推进（0.2.7，根因 B）：元件计划刻的 tick key 是原版元件方块，
+        // 计划刻元件**不再**由宿主 tick 推进（0.2.7，根因 B）：计划刻元件的计划刻 tick key 是原版计划刻元件方块，
         // 由 {@code ServerLevelTickBlockMixin} 执行。继续留在这里会让"宿主自己的计划刻"
-        // 顺带推进元件，等于仍然共用槽位。
+        // 顺带推进计划刻元件，等于仍然共用槽位。
     }
 
     @Inject(method = "onPlace", at = @At("HEAD"))
@@ -158,8 +158,8 @@ public abstract class BlockStateBaseMixin {
         FillingHelper.scheduleFrostTickIfNeeded(level, pos, self);
         // 红石填充落地（无论哪条组装路径、无论初始功率写的是 0 还是原线功率）一律立即
         // 按邻居重算——镜像原版红石线 onPlace → updatePowerStrength。
-        // 元件不在这里补任何东西：装配路径自己按原版口径排刻/补 locked（{@code ScheduledTickComponents.place}），
-        // 吸收真实元件时状态在那个 tick 槽位里已经排好了。
+        // 计划刻元件不在这里补任何东西：装配路径自己按原版口径排刻/补 locked（{@code ScheduledTickComponents.place}），
+        // 吸收真实计划刻元件时状态在那个 tick 槽位里已经排好了。
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
         if (self.getBlock() instanceof org.liquidphase.filling.FillingCapable
             && org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
@@ -191,7 +191,7 @@ public abstract class BlockStateBaseMixin {
     // 破坏保留（规划 §3.0.3）/活塞路径（0.2.3）：旧状态被移除时填充的去向。
     // 四条路径（movedByPiston 与原格内容共同区分）：
     //   ① 普通破坏（!moved、原格空气、非破坏列表）→ 尝试原位保留：实体化后的真实方块
-    //      通过 canSurvive 才留下；红石线/元件失去支撑时改掉对应物品。
+    //      通过 canSurvive 才留下；红石线/计划刻元件失去支撑时改掉对应物品。
     //   ② 活塞破坏列表摧毁（!moved + PistonFillingOps 标记）→ 填充弹出为物品。
     //   ③ 推动覆盖（moved、原格 = 移塞方块）→ 填充弹出为物品（填充不随方块移动）。
     //   ④ 拉动/剩余清理（moved、原格空气）→ 与 ① 相同：能存活就留下，否则掉落。
@@ -223,7 +223,7 @@ public abstract class BlockStateBaseMixin {
      * {@code LevelChunkExtraMixin} 的 RETURN 兜底只清表，不再弹出物品。
      * <p>
      * 原格保留口径：熔岩填充 = 熔岩源；固体填充 = 对应真实方块；红石填充 = 对应功率红石线；
-     * 元件填充 = 对应参数的原版元件方块。保留前统一走 {@code canSurvive}：能存活才留下，
+     * 计划刻元件填充 = 对应参数的原版计划刻元件方块。保留前统一走 {@code canSurvive}：能存活才留下，
      * 否则按 {@link org.liquidphase.filling.FillingDrops} 掉落（冰/霜冰无物品）。
      * 活塞破坏列表/推动覆盖仍走“弹出物品”口径；被另一个方块直接替换统一不弹出物品。
      */
@@ -234,7 +234,7 @@ public abstract class BlockStateBaseMixin {
             return;
         }
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
-        // B12：真实元件/线上的条目是吸收预写的；命令补偿波再次进入时不得弹出。
+        // B12：真实计划刻元件/线上的条目是吸收预写的；命令补偿波再次进入时不得弹出。
         if (!org.liquidphase.filling.FillingExtra.isEmpty(
                 org.liquidphase.scheduledtick.ScheduledTickComponents.extraOfBlock(self))
             || org.liquidphase.redstone.RedstoneBlocks.isWire(self)) {
@@ -258,7 +258,7 @@ public abstract class BlockStateBaseMixin {
             popItems = true;
         } else if (!cellAir && !cellMaterialized) {
             // ⑤ 方块被另一个方块直接替换：统一不弹出物品。
-            //    材料填充随旧状态一起消失；红石/元件条目只清表，由那次方块写入流程自己发通知。
+            //    材料填充随旧状态一起消失；红石/计划刻元件条目只清表，由那次方块写入流程自己发通知。
             if (hasEntry) {
                 org.liquidphase.filling.FillingExtras.set(level, pos, org.liquidphase.filling.FillingExtra.EMPTY,
                     org.liquidphase.filling.FillingExtras.Notify.INSIDE_BLOCK_WRITE);
@@ -327,7 +327,7 @@ public abstract class BlockStateBaseMixin {
     }
     //?}
 
-    /** 邻居变化：填充凝固/霜冰填充邻/红石填充重算/元件重算/炼药锅——签名差异只在上面的注入。 */
+    /** 邻居变化：填充凝固/霜冰填充邻/红石填充重算/计划刻元件重算/炼药锅——签名差异只在上面的注入。 */
     private void liquidphase$onNeighbor(Level level, BlockPos pos, Block neighborBlock) {
         BlockState self = (BlockState) (Object) this;
         if (level instanceof ServerLevel serverLevel) {

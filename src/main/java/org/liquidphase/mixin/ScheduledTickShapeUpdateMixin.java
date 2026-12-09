@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 元件填充的状态级 {@code updateShape}（方案 C）：状态里看不出有没有元件，所以每个
+ * 计划刻元件填充的状态级 {@code updateShape}（方案 C）：状态里看不出有没有计划刻元件，所以每个
  * 宿主状态都要问一次旁路表。
  * <ul>
  *   <li>侦测器：观察面（{@code facing}）邻居变化 → 排 2 tick 计划刻；</li>

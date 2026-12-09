@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *       {@code BlockStateBaseMixin.liquidphase$removed}，使其按"弹出物品"而非"破坏保留"处理。</li>
  *   <li>移动状态剥填充：被活塞推/拉走的方块实体携带的方块状态一律剥掉材料填充相——
  *       填充不随活塞移动（黑曜石填充本来就推不动；固体填充在被覆盖的原格弹出、
- *       被清空的原格实体化；红石/元件条目本来就不在状态里）。含水标志保留（原版语义随方块走）。</li>
+ *       被清空的原格实体化；红石/计划刻元件条目本来就不在状态里）。含水标志保留（原版语义随方块走）。</li>
  * </ul>
  */
 public final class PistonFillingOps {

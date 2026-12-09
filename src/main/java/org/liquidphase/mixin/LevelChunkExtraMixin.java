@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>
  * 这里改成：HEAD 只记录旧条目，RETURN 时若旧条目**仍在**（说明移除钩子这次没有执行，例如
  * 某些不带 UPDATE_NEIGHBORS 的写入路径），才按"被替换"口径清表。
- * **被另一个方块直接替换统一不弹出物品**：材料填充随旧状态消失，红石/元件条目只清表。
+ * **被另一个方块直接替换统一不弹出物品**：材料填充随旧状态消失，红石/计划刻元件条目只清表。
  * 从空气换成方块（装配/放置）不受影响：那时候本来就没有条目。
  * <p>
  * 只比 {@code getBlock()}：同一方块换状态（楼梯形状、含水、我们的 {@code filling}）保留条目——
@@ -77,7 +77,7 @@ public abstract class LevelChunkExtraMixin {
         // 客户端纯镜像，不记条目（哨兵帧仍会 push/pop 配对）。
         if (!self.getLevel().isClientSide()) {
             BlockState previous = self.getBlockState(pos);
-            // 条目只合法存在于宿主格；真实元件/线上的条目是本次吸收预写的，不能兜底弹出。
+            // 条目只合法存在于宿主格；真实计划刻元件/线上的条目是本次吸收预写的，不能兜底弹出。
             // 先做廉价预筛：只有"换成另一个方块、且旧方块是宿主"才需要查表。
             if (previous.getBlock() != state.getBlock()
                 && previous.getBlock() instanceof org.liquidphase.filling.FillingCapable) {

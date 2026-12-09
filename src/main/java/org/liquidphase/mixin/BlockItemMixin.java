@@ -33,17 +33,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 方案 C 起：
  * <ul>
  *   <li>红石填充不再占状态，放置/吸收只写旁路表（{@link FillingExtras}）；</li>
- *   <li>元件填充（中继器/比较器/侦测器）用**普通右键**放置——潜行右键保留原版
+ *   <li>计划刻元件填充（中继器/比较器/侦测器）用**普通右键**放置——潜行右键保留原版
  *       "放在宿主上面一格"的语义；</li>
- *   <li>填充材料吸收（冰/霜冰/黑曜石/熔岩源/红石线/真实元件方块 ↔ 宿主）判定/门控走
+ *   <li>填充材料吸收（冰/霜冰/黑曜石/熔岩源/红石线/真实计划刻元件方块 ↔ 宿主）判定/门控走
  *       {@link FillingAbsorption#cellOf} + {@link FillingAbsorption#canAbsorbCell}，吸收写入由
  *       改写层 {@code AbsorptionWrite} 接管；(a0)/(a) 的物品直写仍走
  *       {@code RedstoneBlocks.setRedstoneFilling} / {@link FillingHelper#fillWithFilling}。</li>
  * </ul>
  * <p>
- * <b>0.2.6 修正</b>：以前"落点格是填充材料格"的三分支（线/材料/元件）在这里与
+ * <b>0.2.6 修正</b>：以前"落点格是填充材料格"的三分支（线/材料/计划刻元件）在这里与
  * {@code FillingPlacementMixin}/{@code FallingBlockIntoWireMixin}/{@code FillingCellReplaceMixin}
- * 各写一份，元件只是逐个调用点被打补丁；现在统走 {@link FillingAbsorption}。
+ * 各写一份，计划刻元件只是逐个调用点被打补丁；现在统走 {@link FillingAbsorption}。
  */
 @Mixin(BlockItem.class)
 public abstract class BlockItemMixin {
@@ -66,9 +66,9 @@ public abstract class BlockItemMixin {
         BlockPos hitPos = hit.getBlockPos();
         BlockPos landedPos = context.getClickedPos();
 
-        // (e) 元件装配：普通右键宿主 → 写入元件填充；潜行右键 → 原版"放在宿主上面一格"。
-        // 与材料/红石粉同构：先看命中格，再看落点格（点旁边的方块让元件"落进"宿主格）。
-        // 0.2.5 及以前只认命中格，且要求有玩家；这两处都是"元件比材料少一条组装路径"的来源。
+        // (e) 计划刻元件装配：普通右键宿主 → 写入计划刻元件填充；潜行右键 → 原版"放在宿主上面一格"。
+        // 与材料/红石粉同构：先看命中格，再看落点格（点旁边的方块让计划刻元件"落进"宿主格）。
+        // 0.2.5 及以前只认命中格，且要求有玩家；这两处都是"计划刻元件比材料少一条组装路径"的来源。
         if (liquidphase$assembleComponent(level, context, hitPos)
             || (!landedPos.equals(hitPos) && liquidphase$assembleComponent(level, context, landedPos))) {
             cir.setReturnValue(liquidphase$success(level));
@@ -86,21 +86,21 @@ public abstract class BlockItemMixin {
 
     /**
      * 右键宿主：按手持物品装配中继器/比较器/侦测器（**普通右键**；潜行右键走原版
-     * "放在宿主上面一格"，保留需要真实元件方块的情况）。
+     * "放在宿主上面一格"，保留需要真实计划刻元件方块的情况）。
      * <p>
      * 这条路径与红石粉/材料物品的落点吸收<b>同源</b>：宿主判定问
-     * {@link ScheduledTickComponents#hasCavity}（内部就是 {@link FillingHelper#canAcceptExtra}），
+     * {@link ScheduledTickComponents#canAcceptComponent}（内部就是 {@link FillingHelper#canAcceptExtra}），
      * 写入问 {@link ScheduledTickComponents#place}。
      * <p>
-     * <b>0.2.6 修正的两处不对称</b>（都是"元件比材料/红石粉少一条组装路径"）：
+     * <b>0.2.6 修正的两处不对称</b>（都是"计划刻元件比材料/红石粉少一条组装路径"）：
      * <ol>
      *   <li><b>不要求有玩家</b>：{@code getPlayer() == null} 时无法判断潜行，
      *       按"普通右键"处理（与原版 {@code BlockItem.place} 对无玩家来源的语义一致）。
      *       0.2.5 及以前这里直接 {@code player == null → return false}，于是发射器/命令/
-     *       其它 mod 放下元件物品时只会落到原版"真元件方块放在宿主上面一格"；</li>
+     *       其它 mod 放下计划刻元件物品时只会落到原版"真计划刻元件方块放在宿主上面一格"；</li>
      *   <li><b>也认落点格</b>：由调用方先试命中格、再试落点格，与
-     *       {@code liquidphase$absorbInto} 的材料吸收同构——点旁边的方块让元件"落进"
-     *       宿主格也能装配（以前只认命中格，材料能做的这个手势元件做不到）。</li>
+     *       {@code liquidphase$absorbInto} 的材料吸收同构——点旁边的方块让计划刻元件"落进"
+     *       宿主格也能装配（以前只认命中格，材料能做的这个手势计划刻元件做不到）。</li>
      * </ol>
      */
     private boolean liquidphase$assembleComponent(Level level, BlockPlaceContext context, BlockPos pos) {
@@ -113,7 +113,7 @@ public abstract class BlockItemMixin {
             return false;
         }
         BlockState target = level.getBlockState(pos);
-        if (!(target.getBlock() instanceof FillingCapable) || !ScheduledTickComponents.hasCavity(level, pos, target)) {
+        if (!(target.getBlock() instanceof FillingCapable) || !ScheduledTickComponents.canAcceptComponent(level, pos, target)) {
             return false;
         }
         // 朝向：中继器/比较器取水平朝向的对面；侦测器取 getNearestLookingDirection（含上/下），

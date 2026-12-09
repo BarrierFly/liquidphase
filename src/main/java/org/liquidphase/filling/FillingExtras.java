@@ -27,7 +27,7 @@ public final class FillingExtras {
      * 这次写表相对"原版一次 {@code setBlock}"还需要补哪些通知。
      * <p>
      * 取值由**调用方对当时方块写入流程的认识**决定，判断标准只有一条：
-     * "如果这一格在同样状态下由原版元件方块/红石线承担，原版已经替我们发过什么？"
+     * "如果这一格在同样状态下由原版计划刻元件方块/红石线承担，原版已经替我们发过什么？"
      */
     public enum Notify {
         /** 正常写表：补完整的一套（邻居变化 + 形状更新 + 该事件的额外通道）。 */
@@ -35,9 +35,9 @@ public final class FillingExtras {
         /**
          * 写表发生在一次真实的方块写入流程里，且那次 {@code setBlock} 已经把
          * "这一格新旧状态的邻居变化 + 形状更新"和旧方块的 {@code affectNeighborsAfterRemoval}
-         * 都发过了（宿主物品落进真实元件/红石线格、下落方块落位、区块内方块被替换）。
+         * 都发过了（宿主物品落进真实计划刻元件/红石线格、下落方块落位、区块内方块被替换）。
          * <p>
-         * 这种写入只需要补**元件特有、且原版那次 {@code setBlock} 不会重复**的部分
+         * 这种写入只需要补**计划刻元件特有、且原版那次 {@code setBlock} 不会重复**的部分
          * （{@code onPlace}/{@code affectNeighborsAfterRemoval} 的前方通知），红石填充不需要补任何东西。
          */
         INSIDE_BLOCK_WRITE,
@@ -166,7 +166,7 @@ public final class FillingExtras {
      * 方块被替换/移除时清掉旁路条目（由 {@code LevelChunkExtraMixin} 调用）。
      * <p>
      * 清理发生在 {@code LevelChunk.setBlockState} HEAD：随后那次 {@code setBlock} 自己会发
-     * {@code updateNeighborsAt(pos, 旧方块)} 与形状更新，所以这里只补元件特有的前方通知。
+     * {@code updateNeighborsAt(pos, 旧方块)} 与形状更新，所以这里只补计划刻元件特有的前方通知。
      */
     public static void clearAt(LevelAccessor level, BlockPos pos) {
         FillingStorage storage = storage(level);

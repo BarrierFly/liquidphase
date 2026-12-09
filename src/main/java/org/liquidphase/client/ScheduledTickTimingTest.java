@@ -27,12 +27,12 @@ import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.redstone.RedstoneBlocks;
 
 /**
- * 元件时序对照回归（0.2.8）：把"元件填充"和"同一元件作为原版独立方块"放进两个几何对应的电路里
+ * 计划刻元件时序对照回归（0.2.8）：把"计划刻元件填充"和"同一计划刻元件作为原版独立方块"放进两个几何对应的电路里
  * **逐 tick 采样**，要求两者的输出波形完全一致（允许 0 tick 偏差；任何偏差即 FAIL）。
  * <p>
  * 原版独立方块直接放在下半砖上不行（下半砖顶面不是 RIGID 支撑），所以对照组放**完整石头**，
  * 实验组放**下半砖**；两者的信号场景（输入电源距离、输出引线长度、观察面邻居）逐一对应。
- * 比较的量是"元件自身/下游的真实状态变化时刻"，排除"元件贴在哪块宿主上"的几何差异。
+ * 比较的量是"计划刻元件自身/下游的真实状态变化时刻"，排除"计划刻元件贴在哪块宿主上"的几何差异。
  * <p>
  * <b>性能</b>：所有场景**一次性搭好**，由一个 {@code END_SERVER_TICK} 监听器在**服务端 tick 内**
  * 统一驱动与采样，每个 tick 只与服务器往返一次（而不是每个场景每 tick 各来一次）。
@@ -40,7 +40,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * <p>
  * 覆盖：观察者（单脉冲、接力、反馈时钟、观察中继器/比较器/红石线/红石填充、五个朝向、随机模糊、
  * 周期 2/3/4/5 的 1-tick 脉冲列车、脉冲期内再触发、宿主自己排刻、驱动原版灯/线/中继器、
- * 元件→原版观察者、原版中继器→原版观察者、比较器数值变化不触发观察者、中继器 locked 翻转让观察者脉冲、
+ * 计划刻元件→原版观察者、原版中继器→原版观察者、比较器数值变化不触发观察者、中继器 locked 翻转让观察者脉冲、
  * **原版中继器被填充态中继器宿主锁存**（直接采原版中继器的 LOCKED））、
  * 中继器（1/4 档、短脉冲、双段链、随机输入模糊）、比较器（比较/减法、连续增量）。
  */
@@ -175,16 +175,16 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
     }
 
     // ------------------------------------------------------------------
-    // 场景：一段"元件 + 对照原版"的电路
+    // 场景：一段"计划刻元件 + 对照原版"的电路
     // ------------------------------------------------------------------
 
     /**
-     * 一个对照场景：左边是元件填充（贴在下半砖上），右边是同一元件的原版方块。
+     * 一个对照场景：左边是计划刻元件填充（贴在下半砖上），右边是同一计划刻元件的原版方块。
      * 两边用**同一套驱动规则**与**同一种探针**，逐 tick 采出一条波形。
      */
     abstract static class Scene {
 
-        /** 元件侧/原版侧各自的观察点（可多个，采成一条按位或的波形）。 */
+        /** 计划刻元件侧/原版侧各自的观察点（可多个，采成一条按位或的波形）。 */
         final List<BlockPos> componentProbes = new ArrayList<>();
         final List<BlockPos> vanillaProbes = new ArrayList<>();
         final List<Boolean> componentWave = new ArrayList<>();
@@ -209,7 +209,7 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
             this.origin = origin;
         }
 
-        /** 场地就绪：放方块、装配元件。 */
+        /** 场地就绪：放方块、装配计划刻元件。 */
         abstract void build(ServerLevel level);
 
         /** 装配余震之后：把驱动格恢复成确定的初值，避免依赖"上一个用例留下的地形"。 */
@@ -259,7 +259,7 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
             return out;
         }
 
-        /** 探针语义：原版方块看它自己的状态，元件填充看旁路表的 powered 字段。 */
+        /** 探针语义：原版方块看它自己的状态，计划刻元件填充看旁路表的 powered 字段。 */
         private static boolean anyPowered(ServerLevel level, List<BlockPos> probes) {
             for (BlockPos pos : probes) {
                 BlockState state = level.getBlockState(pos);
@@ -293,11 +293,11 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
         // 场地工具
         // --------------------------------------------------------------
 
-        /** 一方（元件侧或原版侧）的坐标布局。 */
+        /** 一方（计划刻元件侧或原版侧）的坐标布局。 */
         record Side(BlockPos cell, BlockPos input, BlockPos output) {
         }
 
-        /** 元件侧：下半砖 + 元件填充。 */
+        /** 计划刻元件侧：下半砖 + 计划刻元件填充。 */
         static Side componentSide(ServerLevel level, BlockPos cell, FillingExtra.Kind kind, Direction facing) {
             level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
@@ -305,7 +305,7 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
             return new Side(cell, cell.relative(facing), cell.relative(facing.getOpposite()));
         }
 
-        /** 原版侧：完整石头 + 原版元件方块（下半砖不是 RIGID 支撑，放不上）。 */
+        /** 原版侧：完整石头 + 原版计划刻元件方块（下半砖不是 RIGID 支撑，放不上）。 */
         static Side vanillaSide(ServerLevel level, BlockPos cell, Block component, Direction facing) {
             level.setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
             BlockState state = component.defaultBlockState();
@@ -332,7 +332,7 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
             }
         }
 
-        /** 元件侧置功率（走旁路表，由真实电源驱动时也用这个模拟"红石填充"）。 */
+        /** 计划刻元件侧置功率（走旁路表，由真实电源驱动时也用这个模拟"红石填充"）。 */
         static void setWirePower(ServerLevel level, BlockPos pos, boolean powered) {
             setPower(level, pos.west(), powered);
         }
@@ -426,7 +426,7 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
                 @Override
                 void drive(ServerLevel level, int tick) {
                     // 自激振荡器：装配顺序可能让两侧都停在稳态，用一次两侧同构的外部踢同步启动。
-                    // （踢的是观察面**旁边**那一格，不能落在观察者或它的观察面上，否则会覆盖元件。）
+                    // （踢的是观察面**旁边**那一格，不能落在观察者或它的观察面上，否则会覆盖计划刻元件。）
                     if (tick == 2) {
                         level.setBlockAndUpdate(origin.offset(0, 0, 2), Blocks.STONE.defaultBlockState());
                         level.setBlockAndUpdate(origin.offset(0, 0, 8), Blocks.STONE.defaultBlockState());
@@ -902,7 +902,7 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
 
                 @Override
                 void reset(ServerLevel level) {
-                    // 装配余震之后把两侧侧向元件都恢复成未供电/未点亮。
+                    // 装配余震之后把两侧侧向计划刻元件都恢复成未供电/未点亮。
                     FillingExtras.set(level, side.cell(),
                         FillingExtra.withPowered(FillingExtras.get(level, side.cell()), false));
                     setRepeaterPowered(level, vSide.cell(), false);
@@ -1224,8 +1224,8 @@ public final class ScheduledTickTimingTest implements FabricClientGameTest {
                 @Override
                 void drive(ServerLevel level, int tick) {
                     if (tick == 4) {
-                        // 观察面那一格放/拆方块。UP/DOWN 时输入格在元件自身上下，
-                        // 需要确保不覆盖元件本体（原版观察者朝下时观察的正是它的支撑格）。
+                        // 观察面那一格放/拆方块。UP/DOWN 时输入格在计划刻元件自身上下，
+                        // 需要确保不覆盖计划刻元件本体（原版观察者朝下时观察的正是它的支撑格）。
                         if (facing != Direction.DOWN) {
                             setPower(level, observer.input(), true);
                             setPower(level, vObserver.input(), true);

@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 会被判成"不需要重画"，唯一的调用方 {@code LevelRenderer.setBlockDirty(pos, old, new)}
  * （26.3 是 {@code LevelExtractor}）于是静默失效。
  * <p>
- * 旁路表条目（红石/元件）的写入不伴随状态变化、走的是 {@code setSectionDirtyWithNeighbors}
+ * 旁路表条目（红石/计划刻元件）的写入不伴随状态变化、走的是 {@code setSectionDirtyWithNeighbors}
  * （见 {@code FillingExtraClientSync.markDirty}），不经过这里；材料填充（冰/霜冰/黑曜石）
  * 则是真实状态变化，正是本注入要兜住的部分。强制返回 {@code true} 只会多触发重建，不会
  * 改变原版剔除/渲染语义。

@@ -37,7 +37,7 @@ import org.liquidphase.redstone.RedstoneBlocks;
  * <ol>
  *   <li>红石粉右键相容宿主（楼梯）→ 该格写入红石填充条目，不放置粉、不消耗失败；</li>
  *   <li>相容宿主方块放进红石线格 → 宿主落格并继承线功率；</li>
- *   <li>潜行右键下半砖放中继器/比较器/侦测器 → 元件条目 + 中继器真实输出到线；</li>
+ *   <li>潜行右键下半砖放中继器/比较器/侦测器 → 计划刻元件条目 + 中继器真实输出到线；</li>
  *   <li>反向断言：非宿主上红石粉照常放置、不潜行放中继器照常放在宿主上面一格。</li>
  * </ol>
  * 断言失败逐条打印并让 run 失败。跑法：{@code ./gradlew :1.21.11:runClientGameTest}。
@@ -102,7 +102,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
         level.setBlockAndUpdate(wirePos, Blocks.REDSTONE_WIRE.defaultBlockState());
         clearColumn(level, slabPos);
         level.setBlockAndUpdate(slabPos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
-        // 元件场景 2/3 的下半砖
+        // 计划刻元件场景 2/3 的下半砖
         for (BlockPos cell : new BlockPos[]{slabPos.offset(0, 0, -2), slabPos.offset(0, 0, -4)}) {
             clearColumn(level, cell);
             level.setBlockAndUpdate(cell, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
@@ -278,7 +278,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
             }
             return null;
         });
-        // (b) 右键**整格方块**放中继器（非宿主）→ 原版放在其上面一格，无元件条目。
+        // (b) 右键**整格方块**放中继器（非宿主）→ 原版放在其上面一格，无计划刻元件条目。
         // （原版中继器要求下方 RIGID 支撑，下半砖顶面不合格，原版本来就不能放，
         // 所以基块必须用整格石头。）
         BlockPos slab2 = feet.offset(-2, 0, -3);

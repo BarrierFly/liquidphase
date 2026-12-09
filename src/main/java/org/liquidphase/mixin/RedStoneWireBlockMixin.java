@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 红石线连接判定（方案 C）：红石填充/元件填充不占状态，{@code shouldConnectTo(BlockState)} 没有坐标、
+ * 红石线连接判定（方案 C）：红石填充/计划刻元件填充不占状态，{@code shouldConnectTo(BlockState)} 没有坐标、
  * 无从知道"这一格有没有填充"，所以改挂在带 {@code Level/BlockPos} 的
  * {@code getConnectingSide} 上。
  * <p>
@@ -30,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   <li><b>红石填充向上爬</b>：原版 {@code canConnectUp} 分支用无方向重载
  *       {@code shouldConnectTo(state above)}，它只认 {@code Blocks.REDSTONE_WIRE}；红石填充是
  *       "红石线的等价物"，所以斜上方是红石填充（且宿主底面露出）时也要返回 {@link RedstoneSide#UP}。
- *       元件**不**参与这条分支——原版对三种元件都是 false（参见审计 §13.0）。</li>
+ *       计划刻元件**不**参与这条分支——原版对三种计划刻元件都是 false（参见审计 §13.0）。</li>
  * </ul>
  * 只有"该格有填充且朝向线上的那一面露出"才算连接；功率读取本身走
  * {@code level.getBestNeighborSignal} → 状态级 {@code getSignal}（带坐标），与连接判定独立。

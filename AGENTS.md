@@ -26,7 +26,7 @@
 
 | 主题 | 文件 |
 | --- | --- |
-| 填充枚举（方案 C，8 个材料类别） | `filling/Filling.java`（属性名 0.1.15 起为 `filling`，Java 侧沿用 Filling 命名；红石/元件不再是枚举值） |
+| 填充枚举（方案 C，8 个材料类别） | `filling/Filling.java`（属性名 0.1.15 起为 `filling`，Java 侧沿用 Filling 命名；红石/计划刻元件不再是枚举值） |
 | 填充行为总控（充入/实体化/凝固/冻结/融化/霜裂/火蔓延/冲水冲落） | `filling/FillingHelper.java`（属性常量 `FILLING`；`washOut`/`canBeWashedOut` 为 0.2.5 充水冲落） |
 | 吸收门控唯一判定源（可替换填充相规则，0.1.17） | `FillingHelper.canAcceptFilling` + `Filling.isReplaceableFilling()`；接受层/改写层/交互层一律委托它（防漂移，见 §3.7） |
 | 填充材料格唯一判定源（0.2.6，四条组装路径共用） | `filling/FillingAbsorption.java` 的 `cellOf`（返回 `Cell(kind, filling, scheduledTick)`）+ `canAbsorbCell`（哪种格子用哪条门控）——判定与门控唯一源；写入 = `AbsorptionWrite.writeHost`（吸收）/ `synthesize`（合成）/ `FillingHelper.fillWithFilling`、`RedstoneBlocks.setRedstoneFilling`（物品直写）。交互层 `BlockItemMixin`、改写层 `FillingPlacementMixin`、下落方块 `FallingBlockIntoWireMixin`、接受层 `FillingCellReplaceMixin` 一律委托 `cellOf` + `canAbsorbCell`，**不得再手写 wire/material/scheduled-tick-component 三分支**（见 §3.3.2） |
@@ -34,12 +34,12 @@
 | 相容宿主标记接口 + 桶/流体默认方法 | `filling/FillingCapable.java`（只实现熔岩分支）+ `filling/WaterloggedFillingCapable.java`（含水宿主走原版含水默认实现）；传送门三件套由 `mixin/PortalFillingCapableMixin.java` 接入 `WaterloggedFillingCapable`（运行时先补 `WATERLOGGED`） |
 | 瞄准与直接挖填充（含整格宿主/形状表宿主的命中判定） | `filling/FillingTargeting.java` |
 | 状态级核心 mixin（流体态/光照/随机刻/破坏保留/邻居） | `mixin/BlockStateBaseMixin.java` |
-| 宿主破坏时填充的原位保留/掉落判定（按实体化后 `canSurvive`） | `filling/FillingRetention.java`（材料填充→真实方块，红石填充→红石线，元件填充→真实元件方块；不能存活才掉 `FillingDrops`） |
+| 宿主破坏时填充的原位保留/掉落判定（按实体化后 `canSurvive`） | `filling/FillingRetention.java`（材料填充→真实方块，红石填充→红石线，计划刻元件填充→真实计划刻元件方块；不能存活才掉 `FillingDrops`） |
 | 填充的 FluidState 出口（0.3.0） | `fluid/FillingFluid.java`（基类，D13-A 下 `isEmpty()==false`、`getAABB()==null`、空形状、源语义）+ `fluid/*FillingFluid.java`（7 种填充流体）+ `fluid/FillingFluids.java`（登记/解析/`stateOf`/`stateAt`/`extraOf`/`hasFilling`/`isWater`/实体化/物品/文本）+ `mixin/LevelFluidStateMixin.java`（坐标入口 RETURN：原版优先→旁路表→材料填充）+ `data/liquidphase/tags/fluid(s)/*.json` |
 | 水专用与兼容读取点（0.3.0，3.5.1） | `SculkVeinBlockMixin`、`SculkBlockMixin`、`ExplosionDamageCalculatorMixin`、`WaterlilyBlockMixin`（26.3 目标 `LilyPadBlock`）、`FrogspawnBlockMixin`、`PointedDripstoneBlockMixin`、`PlayerTravelMixin` |
 | `/liquidphase` 指令（0.3.0） | `command/FillingCommand.java`（`get` / `set` / `clear`，服务端、权限 2；解析/描述复用 `FillingFluids.parse/describe`） |
 | 自带状态注入器（1.21.1+） | `state/FillingStateRefresher.java` + `mixin/state/*` + `state/*Duck` |
-| 桶/放置/交互 mixin | `mixin/BucketItem*Mixin.java`、`mixin/BlockItemMixin.java`（0.2.6 起：填充材料格/熔岩源/真实元件方块统一走 `FillingAbsorption.cellOf`；宿主物品落位后由改写层 `AbsorptionWrite.writeHost` 写填充/写表；元件装配不要求有玩家，且认命中格与落点格）；`mixin/FillingCellReplaceMixin.java`（填充材料格对相容宿主物品可替换；取代 0.2.2 的 `RedstoneWireReplaceMixin`）+ `mixin/FillingReplaceMixin`（接受层）+ `mixin/FillingPlacementMixin`（`Level.setBlock` 通用改写层，同样委托 `FillingAbsorption`；**客户端只改写本地预测写入 `UPDATE_IMMEDIATE`**，网络包/ack 还原 `UPDATE_KNOWN_SHAPE` 原样应用，见 §3.2）；遮蔽宿主的熔岩分支在 `mixin/SlabLiquidMixin.java` + `mixin/HostPlaceLiquidMixin.java`（0.1.13，audit §4.3）。原 `BucketUseMixin`（0.1.13）、`PlacementMixin`（0.2.3：熔岩源 getStateForPlacement 改写并入统一捕获）已删除 |
+| 桶/放置/交互 mixin | `mixin/BucketItem*Mixin.java`、`mixin/BlockItemMixin.java`（0.2.6 起：填充材料格/熔岩源/真实计划刻元件方块统一走 `FillingAbsorption.cellOf`；宿主物品落位后由改写层 `AbsorptionWrite.writeHost` 写填充/写表；计划刻元件装配不要求有玩家，且认命中格与落点格）；`mixin/FillingCellReplaceMixin.java`（填充材料格对相容宿主物品可替换；取代 0.2.2 的 `RedstoneWireReplaceMixin`）+ `mixin/FillingReplaceMixin`（接受层）+ `mixin/FillingPlacementMixin`（`Level.setBlock` 通用改写层，同样委托 `FillingAbsorption`；**客户端只改写本地预测写入 `UPDATE_IMMEDIATE`**，网络包/ack 还原 `UPDATE_KNOWN_SHAPE` 原样应用，见 §3.2）；遮蔽宿主的熔岩分支在 `mixin/SlabLiquidMixin.java` + `mixin/HostPlaceLiquidMixin.java`（0.1.13，audit §4.3）。原 `BucketUseMixin`（0.1.13）、`PlacementMixin`（0.2.3：熔岩源 getStateForPlacement 改写并入统一捕获）已删除 |
 | 冻结接线 | `mixin/ServerLevelMixin.java`（`tickChunk` ≤1.20.1 / `tickPrecipitation` 1.21.1+） |
 | 炼药锅 | `cauldron/CauldronBehaviors.java`、`CauldronBehaviorRegistration.java`、`CauldronHopperTransfer.java`、`ConcreteMappings.java` |
 | 发射器/漏斗 | `interact/LiquidInteractions.java`、`mixin/HopperTransferMixin.java` |
@@ -48,7 +48,7 @@
 | 旁路表同步 | `sync/FillingExtraSync.java`（`extra_request` / `extra_chunk` / `extra_update`）+ `sync/FillingExtraClientSync.java`（区块加载/握手/Level 更换请求 + 标脏） |
 | 红石信号与放置 | `redstone/RedstoneBlocks.java`；`mixin/RedstoneSignalMixin.java`；红石线连接 `mixin/RedStoneWireBlockMixin`（≤1.21.11）/ `BlockStateBaseMixin.shouldRedstoneWireConnectTo`（26.3）；点粉/宿主进线格 `mixin/BlockItemMixin` + `mixin/FillingCellReplaceMixin`；下落方块 `mixin/FallingBlockIntoWireMixin` |
 | 活塞路径与弹出物品（0.2.3） | `filling/PistonFillingOps.java`（破坏列表线程内标记 + 移动状态剥填充）+ `mixin/PistonBaseBlockMixin.java`（`moveBlocks` 两处重定向）+ `filling/FillingDrops.java`（"填充 → 弹出物品"纯函数）；黑曜石填充推不动在 `BlockStateBaseMixin.getPistonPushReaction` |
-| 元件填充（中继器/比较器/侦测器） | `scheduledtick/ScheduledTickComponents.java`（放置/破坏/信号/计划刻/锁存/右键调档/红石线连接规则；`extraOfBlock` 让真实元件方块成为可吸收的填充材料格）+ `scheduledtick/ScheduledTickRenderSupport.java`（子模型 id / 朝向 / 逐列抬升 / 材料填充覆盖层与图层选择）+ `mixin/ScheduledTickShapeUpdateMixin.java`（状态级 `updateShape`）+ `mixin/ScheduledTickTuningMixin.java`（右键调档，服务端 `useItemOn` RETURN）+ `mixin/RedStoneWireBlockMixin.java`（线连元件宿主）；一致性审计见 `docs/element-consistency-audit.md` |
+| 计划刻元件填充（中继器/比较器/侦测器） | `scheduledtick/ScheduledTickComponents.java`（放置/破坏/信号/计划刻/锁存/右键调档/红石线连接规则；`extraOfBlock` 让真实计划刻元件方块成为可吸收的填充材料格）+ `scheduledtick/ScheduledTickRenderSupport.java`（子模型 id / 朝向 / 逐列抬升 / 材料填充覆盖层与图层选择）+ `mixin/ScheduledTickShapeUpdateMixin.java`（状态级 `updateShape`）+ `mixin/ScheduledTickTuningMixin.java`（右键调档，服务端 `useItemOn` RETURN）+ `mixin/RedStoneWireBlockMixin.java`（线连计划刻元件宿主）；一致性审计见 `docs/element-consistency-audit.md` |
 | 原版读取方兼容（B6，0.2.9 修复） | `mixin/VanillaScheduledTickSignalMixin.java`（`getControlInputSignal` / 1.19.4 `getAlternateSignalAt`：守卫查**源格**条目，委托前回退到读取方格）+ `mixin/VanillaScheduledTickPriorityMixin.java`（正前方格条目）+ `mixin/VanillaScheduledTickSupportMixin.java`（`ItemFrame.survives`）+ `mixin/VanillaScheduledTickHangingSupportMixin.java`（`HangingEntity.survives`，画等直接子类） |
 | 旁路表一致性 | `mixin/LevelChunkExtraMixin.java`（方块被换成另一个方块时清条目、**不弹出物品**；HEAD 廉价预筛 + 静态哨兵帧）；`BlockStateBaseMixin` 的 onRemove/放置路径（写 `filling != none` 时清条目） |
 | 动态渲染（两代 API） | `client/FillingDynamicModelLegacy.java`（≤1.21.1，接管 `liquidphase:block/dynamic`）/ `client/FillingDynamicModelModern.java`（1.21.10+，包装宿主 `BlockStateModel`） |
@@ -93,7 +93,7 @@
 #    整份 blockstate 加载失败。脚本用 EXPECTED_COUNTS（各版本运行时注入数）硬校验。
 python tools/gen_filling_blocks.py "<guardian 仓库路径>" tools/filling-blocks tools/filling-blocks
 
-# 2) （0.1.5 起不再有组合方块生成步骤；红石填充/元件填充改走旁路表）
+# 2) （0.1.5 起不再有组合方块生成步骤；红石填充/计划刻元件填充改走旁路表）
 
 # 3) 填充覆盖 blockstate（构建时自动执行，也可单独跑）
 #    0.2.0 起每个宿主只追加一条无条件 part liquidphase:block/dynamic；
@@ -107,10 +107,10 @@ python tools/gen_item_textures.py src/main/resources/assets/liquidphase/textures
 #    只作为动态模型的子模型资源；blockstate 由第 3 步追加无条件 dynamic part。
 python tools/gen_redstone_assets.py src/main/resources/assets/liquidphase
 
-# 6) 元件填充子模型（方案 C：从客户端 jar 取原版几何/贴图并裁切）
+# 6) 计划刻元件填充子模型（方案 C：从客户端 jar 取原版几何/贴图并裁切）
 #    产出 16 中继器 + 4 比较器 + 48 侦测器（6 朝向 × on/off × 正常/观察面无效/输出面无效/两面无效）
 #    + dynamic.json（共 69 个模型），以及 9 份贴图（4 红条裁切 + 3 侦测器裁切 + 2 叉形无效面）；
-#    改了元件几何/贴图后必须重跑。
+#    改了计划刻元件几何/贴图后必须重跑。
 python tools/gen_scheduled_tick_models.py "<client-jar>" src/main/resources
 ```
 
@@ -242,7 +242,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 ### 3.2 方案 C：旁路表与动态渲染
 
 **0.2.0 起 `filling` 只有 8 个材料类别**（`none` / `lava` / `obsidian` / `ice` / `frosted_0..3`），
-红石功率与元件填充（中继器/比较器/侦测器）的全部参数压进旁路表 `FillingExtra`（一个 15 bit 的 int）。
+红石功率与计划刻元件填充（中继器/比较器/侦测器）的全部参数压进旁路表 `FillingExtra`（一个 15 bit 的 int）。
 完整口径（位布局、信号语义、与旧方案的偏差）见 `docs/plan-c-elements.md`。
 
 | 项目 | 位置 |
@@ -252,7 +252,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 | 每 `Level` 一张稀疏表（内层不可变，渲染线程无锁读） | `filling/FillingStorage.java` + `filling/FillingStorageHolder.java` + `mixin/LevelStorageMixin.java` |
 | 服务端持久化 | `filling/FillingPersistence.java`（`world/data/liquidphase_<dimension>.dat`，30 s 自动保存 + 关服保存） |
 | 双端同步 | `sync/FillingExtraSync.java` + `sync/FillingExtraClientSync.java` |
-| 元件放置/信号/计划刻/锁存 | `scheduledtick/ScheduledTickComponents.java`；状态级 `updateShape` 在 `mixin/ScheduledTickShapeUpdateMixin.java` |
+| 计划刻元件放置/信号/计划刻/锁存 | `scheduledtick/ScheduledTickComponents.java`；状态级 `updateShape` 在 `mixin/ScheduledTickShapeUpdateMixin.java` |
 | 动态渲染 ≤1.21.1 | `client/FillingDynamicModelLegacy.java`（自定义 `UnbakedModel` 接管 `liquidphase:block/dynamic`） |
 | 动态渲染 1.21.10+ | `client/FillingDynamicModelModern.java`（`ModelLoadingPlugin.modifyBlockModelOnLoad` 包装宿主 `BlockStateModel`） |
 | 子模型 id / 旋转 / 逐列抬升 | `scheduledtick/ScheduledTickRenderSupport.java` |
@@ -267,7 +267,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 - 写旁路条目走 `canAcceptExtra`：条目必须为空，且 `filling == none` 或可替换（水/熔岩），
   写入时把 `filling` 清回 `none`、**并清掉含水标志**（0.2.3 清含水：
   `FillingHelper.withoutFillingAndWater`；条目本来就是一个被含的填充，水不能同时留格内）。
-  元件装配（`ScheduledTickComponents.hasCavity`/`place`）与红石粉共用同一条门控；
+  计划刻元件装配（`ScheduledTickComponents.canAcceptComponent`/`place`）与红石粉共用同一条门控；
 - 方块被换成**另一个方块**时由 `mixin/LevelChunkExtraMixin` 清条目；换成空气或
   **移塞方块（MOVING_PISTON）**时不在那里清，留给移除钩子读取条目
   （留红石线 / 活塞弹出物品）。
@@ -278,7 +278,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 **无条件** part `liquidphase:block/dynamic`（不再生成 16 条 `when{filling: redstone_N}`）：
 
 - 模型按坐标查旁路表：红石条目发 `liquidphase:block/redstone_filling_<power>` 子模型
-  （16 档颜色）；元件条目发 `liquidphase:block/scheduled_tick_*` 子模型。
+  （16 档颜色）；计划刻元件条目发 `liquidphase:block/scheduled_tick_*` 子模型。
 - **中继器/比较器**：子模型含**杆**（红石火把，含点亮光晕）和**红条**；原版 2px
   平滑石底板不生成。**锁定态还原原版锁形**：以原版 `_locked` 模型为来源——固定杆
   （z=2..4）保留，活动杆（z=6..8）被基岩锁存条（`#lock` = `minecraft:block/bedrock`）
@@ -345,7 +345,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 > 扫描 jar 内全部产物，断言每个宿主 blockstate 都有无条件 `dynamic` part、
 > 16 份外壳模型/贴图存在，并反向断言清单里每个 id 都有产物。
 
-> ⚠️ **红石填充/元件是"宿主 + 动态部件叠加"，不是"动态部件取代宿主"**（0.1.7 的实机 bug）。
+> ⚠️ **红石填充/计划刻元件是"宿主 + 动态部件叠加"，不是"动态部件取代宿主"**（0.1.7 的实机 bug）。
 > 曾经把宿主 part 限制成 `filling != redstone_*`，结果含红石填充时**宿主根本不渲染**，
 > 整格只剩一个 16³ 粉尘外壳：楼梯/台阶的形状消失、整格变成不透明粉尘面。
 > 0.2.0 的动态模型只追加几何，宿主 part 保持常驻；回归检查：
@@ -414,7 +414,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 `BlockState.skipRendering` 只在**带 `cullface` 的 quad** 上参与判定
 （`ModelBlockRenderer` 只对 `getQuads(direction)` 里的 culled quad 问
 `Block.shouldRenderFace`；`getQuads(null)` 的无剔除 quad 直接绘制）。
-填充覆盖层、红石外壳与动态元件几何从根因 A 起**全部不带 `cullface`**，所以它们根本不会进入这条路径。
+填充覆盖层、红石外壳与动态计划刻元件几何从根因 A 起**全部不带 `cullface`**，所以它们根本不会进入这条路径。
 0.1.9 曾加 `FillingSkipRenderingMixin` 强制"含填充状态不参与剔除"，那唯一的效果是让
 **宿主自己**的带 `cullface` 面（楼梯 29 面、栅栏 4 面……）在含填充时不再被邻居剔除，
 属于改坏原版语义且与本问题无关——**0.1.12 已删除该 mixin 与
@@ -437,7 +437,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 > 但进入世界后 `getChunkRenderType` 仍返回 SOLID（初始化写入被覆盖）。
 > 正确做法：`mixin/client/FillingRenderLayerMixin` 直接注入 `ItemBlockRenderTypes.getChunkRenderType`。
 > **0.2.0 的规则是：只要状态带 `filling` 属性（含 `filling=none`）且原图层为 SOLID → CUTOUT**，
-> 因为红石/元件是否存在已经不能从状态里看出来，不能再按"带填充"筛选。
+> 因为红石/计划刻元件是否存在已经不能从状态里看出来，不能再按"带填充"筛选。
 > CUTOUT/CUTOUT_MIPPED 保持；TRANSLUCENT（玻璃板/染色玻璃）保持——改 cutout 会让半透明像素变实。
 > 代价是全部填充宿主的所有状态失去原版 SOLID 的 mipmap（README 已知限制）。
 > 26.3 没有 `ItemBlockRenderTypes`，由贴图透明度自动推导，故 `liquidphase.layer.mixins.json`
@@ -464,7 +464,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 
 做法：`mixin/FillingRenderShapeMixin` 在状态级 `getRenderShape` 的 `RETURN` 上判定，
 **只要方块带 `filling` 属性且原值不是 MODEL → 返回 MODEL**（0.2.0 起不再区分"带填充状态"：
-红石/元件存在性在状态里看不出来）。
+红石/计划刻元件存在性在状态里看不出来）。
 
 - 注入点必须是 `RETURN`：`HEAD` 里再问 `getRenderShape()` 会无限递归，而块级
   `getRenderShape(state)` 是 `protected`、mixin 拿不到。
@@ -526,22 +526,22 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 > ⚠️ **客户端挖掘移除填充后残留（0.3.0 修；不是丢标脏，是预测还原被改写层二次吸收）**
 >
 > 症状：从**填充侧**左键（宿主保留）后，服务端已经移除填充，客户端却把填充"吸"了回去——
-> 材料填充回退成 `filling=obsidian`；红石/元件则方块状态正确、但旁路表条目复活（动态模型继续画外壳）。
+> 材料填充回退成 `filling=obsidian`；红石/计划刻元件则方块状态正确、但旁路表条目复活（动态模型继续画外壳）。
 > 只有重新加载区块（客户端数据被服务端覆盖）才会消失。
 >
 > 精确链路（1.21.11 实测 + `FenceRedstoneRenderTest` 场景六）：
 > 1. 0.3.0 的填充流体出口让客户端 `MultiPlayerGameMode.destroyBlock` 的预测状态从"空气"变成
->    `level.getFluidState(pos).createLegacyBlock()` 解析出的**真实**冰/黑曜石/红石线/元件方块
+>    `level.getFluidState(pos).createLegacyBlock()` 解析出的**真实**冰/黑曜石/红石线/计划刻元件方块
 >    （`FillingFluid.createLegacyBlock` → `FillingFluids.materializedFromFluid`）。
 > 2. 服务端只移除填充（`FillingTargeting.mineFilling` / `ScheduledTickComponents.mine` /
->    `RedstoneBlocks.mineRedstoneFilling`），材料填充发 correcting block update，红石/元件只发
+>    `RedstoneBlocks.mineRedstoneFilling`），材料填充发 correcting block update，红石/计划刻元件只发
 >    `extra_update(0)`、不发方块更新。
 > 3. 客户端 ack：`BlockStatePredictionHandler.endPredictionsUpTo` →
 >    `ClientLevel.syncBlockState(pos, 预测前宿主状态, 19)`，走 **3 参 `Level.setBlock`**。
 > 4. `FillingPlacementMixin` 的 3 参 HEAD 注入把这次还原当成普通世界写入：
->    `FillingAbsorption.cellOf(当前 = 预测态真实方块)` 判定为材料/红石/元件填充格 →
+>    `FillingAbsorption.cellOf(当前 = 预测态真实方块)` 判定为材料/红石/计划刻元件填充格 →
 >    `writeState.apply(withFilling(host, 该填充))`（材料）或
->    `AbsorptionWrite.writeHost(...)`（红石/元件，把条目重新写回客户端表）——
+>    `AbsorptionWrite.writeHost(...)`（红石/计划刻元件，把条目重新写回客户端表）——
 >    正好撤销服务端刚做的移除。预测态与还原写入同 tick 内互相覆盖，最终停在"填充还在"。
 >
 > 修复（`mixin/FillingPlacementMixin` 的 `liquidphase$shouldRewrite`）：**客户端只改写本地预测写入**
@@ -579,9 +579,9 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 - 红石粉点宿主 → 该格写入旁路表条目 `FillingExtra.redstone(0)`（"单独放置"口径，
   `BlockItemMixin` 分支 a0），并把 `filling` 清回 `none`；0.1.21 及以前直接写 15。
 - 相容宿主方块落到红石线所在格 → 宿主写进该格、条目功率沿用原线。
-- 元件填充的放置不是"把物品放进线格"，而是**普通右键宿主**（0.2.3；潜行保留原版放置）：
-  `BlockItemMixin` 在 `place` 之前拦截，`ScheduledTickComponents.hasCavity` 通过后写
-  `FillingExtra.scheduledTickComponent(...)`；普通右键保持原版"元件放在宿主上面一格"。
+- 计划刻元件填充的放置不是"把物品放进线格"，而是**普通右键宿主**（0.2.3；潜行保留原版放置）：
+  `BlockItemMixin` 在 `place` 之前拦截，`ScheduledTickComponents.canAcceptComponent` 通过后写
+  `FillingExtra.scheduledTickComponent(...)`；普通右键保持原版"计划刻元件放在宿主上面一格"。
 
 #### 填充材料格的唯一判定源（0.2.6）
 
@@ -595,38 +595,38 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 
 | 路径 | 注入点 | 作用 |
 | --- | --- | --- |
-| 交互层 | `BlockItemMixin`（`placeBlock` 捕获 + `place` 头部） | 玩家/发射器等 `BlockItem` 来源；宿主物品进材料格、材料/元件物品进宿主格 |
+| 交互层 | `BlockItemMixin`（`placeBlock` 捕获 + `place` 头部） | 玩家/发射器等 `BlockItem` 来源；宿主物品进材料格、材料/计划刻元件物品进宿主格 |
 | 改写层 | `FillingPlacementMixin`（`Level.setBlock`） | 任意来源（命令、别的 mod、世界生成）写方块 |
 | 下落方块 | `FallingBlockIntoWireMixin`（`FallingBlockEntity.tick`） | 不经过放置流水线的那条路 |
 | 接受层 | `FillingCellReplaceMixin`（`canBeReplaced`） | 让放置管线认为材料格"可替换" |
 
 > ⚠️ **0.2.5 的结构缺陷（用户反馈的症状根因）**：上面四条路径各自写了一份
-> "红石线 / 材料填充 / 真实元件方块"的三分支，于是加一种填充要改四处。中继器/比较器/侦测器
-> 是后加进来的（0.2.3），只被逐个调用点打补丁——表现就是"冰/黑曜石好了，元件的组装方式仍不全"。
-> 现在新增填充种类（或元件种类）**只需要改 `FillingAbsorption` 一处**。
+> "红石线 / 材料填充 / 真实计划刻元件方块"的三分支，于是加一种填充要改四处。中继器/比较器/侦测器
+> 是后加进来的（0.2.3），只被逐个调用点打补丁——表现就是"冰/黑曜石好了，计划刻元件的组装方式仍不全"。
+> 现在新增填充种类（或计划刻元件种类）**只需要改 `FillingAbsorption` 一处**。
 >
-> ⚠️ **`cellOf` 的判定顺序有意义**：材料 → 红石线 → 元件 → 熔岩源。前三者都是方块形态，
+> ⚠️ **`cellOf` 的判定顺序有意义**：材料 → 红石线 → 计划刻元件 → 熔岩源。前三者都是方块形态，
 > 熔岩源是流体形态，放最后以免被"同时带流体的宿主状态"抢先判定。
 
-**元件装配与玩家无关**（0.2.6）：`getPlayer() == null` 时按"普通右键"处理（无从判断潜行），
-朝向退化为 `NORTH`；0.2.5 及以前直接 `return false`，于是发射器/命令/其它 mod 放下元件物品
-只会落到原版"真元件方块放在宿主上面一格"。**元件也认落点格**：先试命中格、再试落点格，
-与材料吸收同构（材料早就是这样，元件以前只认命中格）。
+**计划刻元件装配与玩家无关**（0.2.6）：`getPlayer() == null` 时按"普通右键"处理（无从判断潜行），
+朝向退化为 `NORTH`；0.2.5 及以前直接 `return false`，于是发射器/命令/其它 mod 放下计划刻元件物品
+只会落到原版"真计划刻元件方块放在宿主上面一格"。**计划刻元件也认落点格**：先试命中格、再试落点格，
+与材料吸收同构（材料早就是这样，计划刻元件以前只认命中格）。
 
 回归：服务端自检 `checkAssemblyPathConsistency`——`cellOf` 逐种填充对账、四条路径
-（`place` / `setBlock`）对每种填充支持情况必须一致、`player == null` 时元件仍写出条目、
-落点手势对三种元件都生效。
+（`place` / `setBlock`）对每种填充支持情况必须一致、`player == null` 时计划刻元件仍写出条目、
+落点手势对三种计划刻元件都生效。
 
 **关键：放置能力属于"方块放置流水线"，与玩家、手、`InteractionHand`、潜行都无关。**
 
-> ⚠️ **元件装配取宿主必须用命中方块，不能用 `context.getClickedPos()`**（0.2.2 修，0.2.0 起的实机 bug）。
+> ⚠️ **计划刻元件装配取宿主必须用命中方块，不能用 `context.getClickedPos()`**（0.2.2 修，0.2.0 起的实机 bug）。
 > 原版 `BlockPlaceContext` 对**不可替换**方块（楼梯/下半砖等宿主都是）把 `getClickedPos()`
 > 指到 `hitPos + 点击面`（=宿主旁边的空气格），只有可替换方块（红石线/熔岩源）才指向命中格。
 > 0.2.0 的 `BlockItemMixin.liquidphase$assembleComponent` 拿 `getClickedPos()` 查宿主 → 永远查到 AIR
-> → 装配静默失效，落回原版把**真元件方块**放在宿主上面。自检与渲染回归都是直接调
+> → 装配静默失效，落回原版把**真计划刻元件方块**放在宿主上面。自检与渲染回归都是直接调
 > `ScheduledTickComponents.place`，绕过了玩家交互层，所以从未暴露；0.2.2 的
 > `AssemblyInteractionTest` 用 `gameMode.useItemOn`（客户端预测 + 网络包 + 服务端执行，
-> 与真人点击同链）把基本组装钉住：红石粉→宿主、宿主→线格（功率继承）、潜行放三种元件、
+> 与真人点击同链）把基本组装钉住：红石粉→宿主、宿主→线格（功率继承）、潜行放三种计划刻元件、
 > 中继器真实输出 15 到线、以及两条原版行为反向断言（非宿主上放粉照常、不潜行放中继器照常
 > 放到整格上方）。
 > 其余 `getClickedPos()` 使用点核对过都安全：wire/熔岩源是可替换方块（clickedPos=命中格），
@@ -634,7 +634,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 
 #### 右键调档（0.2.5）
 
-宿主没有使用键交互时，右键它调所含元件档位：中继器延迟 1→2→3→4→1、比较器比较↔减法。
+宿主没有使用键交互时，右键它调所含计划刻元件的档位：中继器延迟 1→2→3→4→1、比较器比较↔减法。
 
 - 逻辑在 `ScheduledTickComponents.cycleSetting`（镜像原版 `RepeaterBlock#useWithoutItem` /
   `ComparatorBlock#useWithoutItem`，含 `abilities.mayBuild` 守卫与比较器点击音 + 立即刷新输出）。
@@ -643,7 +643,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
   （1.21.10+ 默认 `TRY_WITH_EMPTY_HAND` 会回落 `useWithoutItem`；1.21.1 只有
   `PASS_TO_DEFAULT_BLOCK_INTERACTION` + 主手才回落，手持物品不消费时直接 `PASS`；
   1.20.1 及以前只有 `BlockState.use`），所以只有这个位置能一次覆盖六版。
-- 不会抢点击：放置方块、装配元件、开箱、开关活板门都返回 `consumesAction()`，直接放行。
+- 不会抢点击：放置方块、装配计划刻元件、开箱、开关活板门都返回 `consumesAction()`，直接放行。
 - 不写客户端预测：调档只改旁路表，服务端广播 `extra_update` 后客户端重画。
 
 根因只有一个：`BlockItem.place` 的第一步
@@ -730,58 +730,58 @@ setPlacedBy →` 音效/统计/扣物品；朝向、半砖、连接态、含水�
 pos 自己，回环到本格时会按周围电源重算、把用户明确给定的 N 覆盖掉。抑制只覆盖这一次同步调用，
 之后的真实邻居变化仍照常重算，普通放置/吸收路径不受影响。
 
-元件按原版计划刻节奏：中继器 `delay+1` 红石刻、比较器 2 tick、侦测器观察面变化后
+计划刻元件按原版计划刻节奏：中继器 `delay+1` 红石刻、比较器 2 tick、侦测器观察面变化后
 2 tick 翻转 `powered`、再 2 tick 复位；中继器侧向邻居变化只重算 `locked`。
-因为元件不占状态，`updateShape` 必须挂在状态级分发点（`ScheduledTickShapeUpdateMixin`），
-否则宿主自己的覆写会把元件更新整个遮掉。
+因为计划刻元件不占状态，`updateShape` 必须挂在状态级分发点（`ScheduledTickShapeUpdateMixin`），
+否则宿主自己的覆写会把计划刻元件更新整个遮掉。
 
 **所有参与 I/O 的面都受宿主相应面控制**（`RedstoneBlocks.exposed`，与红石填充同口径）：
 中继器/比较器的输入/输出、比较器侧向 alternate 输入、中继器锁存的两侧面、侦测器的
 观察面/输出面。比较器侧向输入按原版 `SignalGetter.getControlInputSignal` 实现
 （中继器锁存 `diodesOnly=true`；比较器 `false`，红石填充按线规则给满功率）。
-红石线必须在 `getConnectingSide` / 26.3 `shouldRedstoneWireConnectTo` 里也认元件宿主
+红石线必须在 `getConnectingSide` / 26.3 `shouldRedstoneWireConnectTo` 里也认计划刻元件宿主
 （中继器/比较器输入+输出面，侦测器输出面），否则线自己的 `getSignal` 会因"朝接收方
 那一侧未连接"返回 0。中继器 tick 镜像原版 `DiodeBlock#tick`（短脉冲也输出完整延迟），
 放置时补初始 `locked`。
 
-> ⚠️ 元件几何的旋转必须同时转 `normal` 与 `nominalFace`；侦测器单面平面不能运行期旋转，
+> ⚠️ 计划刻元件几何的旋转必须同时转 `normal` 与 `nominalFace`；侦测器单面平面不能运行期旋转，
 > 必须按 6 朝向预烘焙，否则区块网格会按旧朝向背面剔除（直发网格正常、实机不可见，
 > 0.2.4 实机排查过）。
 
-#### 3.3.3 元件填充与原版独立方块的一致性（0.2.6 审计 → **0.2.7 已修**）
+#### 3.3.3 计划刻元件填充与原版独立方块的一致性（0.2.6 审计 → **0.2.7 已修**）
 
 `docs/element-consistency-audit.md` 逐函数对照了原版 `DiodeBlock` / `RepeaterBlock` /
 `ComparatorBlock` / `ObserverBlock` / `SignalGetter` / `RedStoneWireBlock` / `Level.setBlock`。
-0.2.7 按该审计 §13 的裁定（口径：与"同一元件作为原版独立方块"一致）逐项修完，落地位置如下：
+0.2.7 按该审计 §13 的裁定（口径：与"同一计划刻元件作为原版独立方块"一致）逐项修完，落地位置如下：
 
 | 根因 | 0.2.7 的做法 | 代码位置 |
 | --- | --- | --- |
 | **A. 写表只发 `updateNeighborsAt`** | 写表后的通知收敛到**唯一出口**，按"原版一次 `setBlock` 在同一事件下会发的那一套"逐事件复刻（装配=flags 11、拆除=flags 3、状态变化=flags 2/3、红石填充=线语义）；比较器填充的**反向桥接**（容器内容变化 → 相邻比较器填充 2 tick 重排，含"隔一格导体再往里看一格"）挂在 `Level.updateNeighbourForOutputSignal` 的 TAIL | `filling/FillingNotifications.java`、`FillingExtras.set(..., Notify)`、`mixin/LevelUpdateNeighbourForOutputSignalMixin.java` |
-| **B. 元件 tick 与宿主 tick 共用槽位** | 元件计划刻的 tick key 改成**原版元件方块**（REPEATER/COMPARATOR/OBSERVER），`ServerLevel.tickBlock` 的 HEAD 识别"该格条目 kind 与该 tick 类型匹配"后执行元件 tick 并取消原版调用；`hasScheduledTick`/`willTickThisTick` 守卫全部改成元件类型；删掉 `BlockStateBaseMixin.tick` 里"宿主 tick 顺带推进元件"的钩子。不新增方块类型，旧存档里真实元件方块排下的刻会继续执行 | `scheduledtick/ScheduledTickComponents.java`（`tickKey`）、`mixin/ServerLevelTickBlockMixin.java` |
-| **C. 吸收真实元件方块不补初始结算** | 吸收时**原样继承**（朝向/延迟/模式/锁定/供电），比较器额外把方块实体的 `OutputSignal` 读进条目 `power`；不补初始结算、不额外排刻（已排的刻因为 tick key 相同会继续执行）。通知用 `Notify.NONE`——"填充形态直接照常继承" | `filling/AbsorptionWrite.java`（`writeHost` / `observedComponent`） |
+| **B. 计划刻元件的 tick 与宿主 tick 共用槽位** | 计划刻元件的计划刻 tick key 改成**原版计划刻元件方块**（REPEATER/COMPARATOR/OBSERVER），`ServerLevel.tickBlock` 的 HEAD 识别"该格条目 kind 与该 tick 类型匹配"后执行计划刻元件的 tick 并取消原版调用；`hasScheduledTick`/`willTickThisTick` 守卫全部改成计划刻元件类型；删掉 `BlockStateBaseMixin.tick` 里"宿主 tick 顺带推进计划刻元件"的钩子。不新增方块类型，旧存档里真实计划刻元件方块排下的刻会继续执行 | `scheduledtick/ScheduledTickComponents.java`（`tickKey`）、`mixin/ServerLevelTickBlockMixin.java` |
+| **C. 吸收真实计划刻元件方块不补初始结算** | 吸收时**原样继承**（朝向/延迟/模式/锁定/供电），比较器额外把方块实体的 `OutputSignal` 读进条目 `power`；不补初始结算、不额外排刻（已排的刻因为 tick key 相同会继续执行）。通知用 `Notify.NONE`——"填充形态直接照常继承" | `filling/AbsorptionWrite.java`（`writeHost` / `observedComponent`） |
 | **D. 无计划刻优先级** | 补 `shouldPrioritize`（正前方是朝向不同的二极管，**同时认真实方块与旁路表条目**）与 `HIGH/VERY_HIGH/EXTREMELY_HIGH`（中继器）、`HIGH/NORMAL`（比较器） | `ScheduledTickComponents.neighborChanged` / `checkPriority` |
-| **E. 连接规则** | 比较器宿主放宽为任意非空面（原版 `isSignalSource() && direction != null`）；**红石填充可以向上爬**（原版 `canConnectUp` 走无方向重载，只认红石线——红石填充是等价物）；元件**不爬**（原版对三种元件恒 false） | `ScheduledTickComponents.connectsOnFace`、`mixin/RedStoneWireBlockMixin.java` |
-| **F. `isSignalSource()` 为 false** | 两个原版调用点按坐标补：`NaturalSpawner.isValidEmptySpawnBlock`（元件格禁止刷怪）、`RailBlock.updateState`（先按原版"恰好 3 个潜在连接"筛，再认相邻元件宿主）。第三方 mod 直接调 `isSignalSource()` 仍不可达 → README | `mixin/NaturalSpawnerScheduledTickMixin.java`、`mixin/RailBlockScheduledTickMixin.java` |
-| **G. 挖掘语义** | 掉落补创造守卫（1.19.4–1.21.1 用 `isCreative()`、其余 `preventsBlockDrops()`）；硬度按条目对应的原版元件方块（中继器/比较器 instabreak、侦测器 3.0+正确工具）；瞄准 = **侦测器整格且始终优先，中继器/比较器命中宿主任意朝上的面**（`getDirection() == UP`），其余算宿主 | `ScheduledTickComponents.mine` / `miningPseudoState` / `isTargeted`、`mixin/ServerPlayerGameModeMixin.java`、`BlockStateBaseMixin.getDestroyProgress` |
-| **H. `hasCavity` 空形状与无表面列** | **按用户口径不动**：不新增拒绝、不设阈值、无表面列照旧落 0（同一根杆/红条允许被拆成两截） | `ScheduledTickComponents.hasCavity` / `ScheduledTickRenderSupport.columnTop` 未改 |
-| **I. 碰撞与粒子** | 不加碰撞（碰撞不算元件作为元件的行为）；补**点亮中继器**的红石粒子（原版唯一有粒子的元件），注入 `ClientLevel.doAnimateTick` 的 TAIL（与宿主 `animateTick` 同一节奏/随机源） | `ScheduledTickComponents.animateTick`、`fluid/RepeaterFillingFluid.animateTick`（0.3.0 起由坐标入口的 `ClientLevel.doAnimateTick` 自然调用；原粒子 mixin 已删除） |
-| **J. 元件掉落与填充保留** | 宿主破坏时按 `FillingRetention`：实体化后的真实方块 `canSurvive` 才留下（材料填充→真实方块，红石填充→红石线，元件填充→真实元件方块），否则掉对应物品；活塞覆盖/破坏列表/冲水仍掉；**被另一个方块直接替换统一不弹出物品，只清表** | `BlockStateBaseMixin.liquidphase$removed`、`filling/FillingRetention.java`、`mixin/LevelChunkExtraMixin.java` |
+| **E. 连接规则** | 比较器宿主放宽为任意非空面（原版 `isSignalSource() && direction != null`）；**红石填充可以向上爬**（原版 `canConnectUp` 走无方向重载，只认红石线——红石填充是等价物）；计划刻元件**不爬**（原版对三种计划刻元件恒 false） | `ScheduledTickComponents.connectsOnFace`、`mixin/RedStoneWireBlockMixin.java` |
+| **F. `isSignalSource()` 为 false** | 两个原版调用点按坐标补：`NaturalSpawner.isValidEmptySpawnBlock`（计划刻元件格禁止刷怪）、`RailBlock.updateState`（先按原版"恰好 3 个潜在连接"筛，再认相邻计划刻元件宿主）。第三方 mod 直接调 `isSignalSource()` 仍不可达 → README | `mixin/NaturalSpawnerScheduledTickMixin.java`、`mixin/RailBlockScheduledTickMixin.java` |
+| **G. 挖掘语义** | 掉落补创造守卫（1.19.4–1.21.1 用 `isCreative()`、其余 `preventsBlockDrops()`）；硬度按条目对应的原版计划刻元件方块（中继器/比较器 instabreak、侦测器 3.0+正确工具）；瞄准 = **侦测器整格且始终优先，中继器/比较器命中宿主任意朝上的面**（`getDirection() == UP`），其余算宿主 | `ScheduledTickComponents.mine` / `miningPseudoState` / `isTargeted`、`mixin/ServerPlayerGameModeMixin.java`、`BlockStateBaseMixin.getDestroyProgress` |
+| **H. 顶面采样与无表面列** | **按用户口径不动**：不新增拒绝、不设阈值、无表面列照旧落 0（同一根杆/红条允许被拆成两截）。装配前提已不看顶面空腔（0.3.1） | `ScheduledTickRenderSupport.columnTop` 未改 |
+| **I. 碰撞与粒子** | 不加碰撞（碰撞不算计划刻元件作为计划刻元件的行为）；补**点亮中继器**的红石粒子（原版唯一有粒子的计划刻元件），注入 `ClientLevel.doAnimateTick` 的 TAIL（与宿主 `animateTick` 同一节奏/随机源） | `ScheduledTickComponents.animateTick`、`fluid/RepeaterFillingFluid.animateTick`（0.3.0 起由坐标入口的 `ClientLevel.doAnimateTick` 自然调用；原粒子 mixin 已删除） |
+| **J. 计划刻元件掉落与填充保留** | 宿主破坏时按 `FillingRetention`：实体化后的真实方块 `canSurvive` 才留下（材料填充→真实方块，红石填充→红石线，计划刻元件填充→真实计划刻元件方块），否则掉对应物品；活塞覆盖/破坏列表/冲水仍掉；**被另一个方块直接替换统一不弹出物品，只清表** | `BlockStateBaseMixin.liquidphase$removed`、`filling/FillingRetention.java`、`mixin/LevelChunkExtraMixin.java` |
 | **K. 比较器模拟量绕过 I/O 门控** | `exposed` 提到 `comparatorInput` 最外层：输入面被宿主完整盖住时，容器/炼药锅/唱片机/展示框/探测铁轨的模拟量也不再读 | `ScheduledTickComponents.comparatorInput` |
 | **L. 客户端也写表** | 中继器锁存重算只在 `!level.isClientSide()` 时写表；客户端 `locked` 只由 `extra_update` 驱动 | `ScheduledTickComponents.onUpdateShape` |
 
-> ⚠️ 这些都是"元件作为填充相"与原版独立方块的差异，**不是**红石填充/材料填充的问题；
-> 修的时候不要改 `filling` 取值域，也不要重新引入"元件参数进状态"的方案（见 §7 第 3 条）。
+> ⚠️ 这些都是"计划刻元件作为填充相"与原版独立方块的差异，**不是**红石填充/材料填充的问题；
+> 修的时候不要改 `filling` 取值域，也不要重新引入"计划刻元件参数进状态"的方案（见 §7 第 3 条）。
 
 > ⚠️ **`FillingExtras.set` 的第三个参数（`Notify`）决定补哪些通道**，取值只有三个：
 > `WORLD`（正常写表＝原版一次 `setBlock`）、`INSIDE_BLOCK_WRITE`（那次 `setBlock` 自己会发
-> 邻居变化与形状更新，只补元件特有的前方通知/红石填充扇出）、`NONE`（静默：
-> 存档加载、网络应用、吸收真实元件块）。加新的写表路径时必须选对，否则会出现
+> 邻居变化与形状更新，只补计划刻元件特有的前方通知/红石填充扇出）、`NONE`（静默：
+> 存档加载、网络应用、吸收真实计划刻元件块）。加新的写表路径时必须选对，否则会出现
 > "重复通知"或"通知缺失"。
 
 > ⚠️ 复现时注意两条容易搞错的点：①**开箱本身不触发** `updateNeighbourForOutputSignal`，
 > 触发的是容器**内容量**变化（玩家存取、漏斗进出、唱片机换碟、讲台翻页、展示框转动）；
-> ②**脚手架/树叶/整格方块放不上元件**（顶面是完整 16×16 且到顶，`hasCavity` 会拒），
-> 所以"树叶上中继器延迟变成 1 tick"这种说法是错的。
+> ②**整格方块/树叶上的计划刻元件没有可用的 I/O 面**（宿主所有面都是完整整面，`exposed` 全为 false）；
+> 要测信号请用下半砖/下半楼梯，别拿整格方块当能工作的对照组。
 
 ### 3.7 资源包兼容合并（0.1.17）
 
@@ -850,11 +850,11 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
 - 代码：`src/main/java/org/liquidphase/client/FenceRedstoneRenderTest.java`（`fabric-client-gametest`
   入口，由 `build.gradle.kts` 的 `extra_gametest_entrypoint` 只对 1.21.11 注入 `fabric.mod.json`；
   0.2.2 起同一入口还挂了 `AssemblyInteractionTest`——真实玩家点击链路的组装回归，见 §3.3 的警告；
-  0.2.7 起再挂 `ScheduledTickTimingTest`——元件时序与原版独立方块逐 tick 对照，见本节末尾；
+  0.2.7 起再挂 `ScheduledTickTimingTest`——计划刻元件时序与原版独立方块逐 tick 对照，见本节末尾；
   0.2.9 起 33 个场景，新增"原版中继器被填充态中继器宿主侧向锁存"（B6 主注入点的行为级波形）；
   0.3.0 起再加场景六——真实挖掘链移除填充后的 section 重画回归，见本节末尾）。
   0.3.0 起再加 `FeatureShowcaseTest`——**展厅截图，不是回归**：同一 1.21.11 入口搭场景并落
-  19 张 1920×1080 静态图（材料/红石/元件/炼药锅/液体物品 + F3/指令/空桶瞄准三张 UI 图）；
+  19 张 1920×1080 静态图（材料/红石/计划刻元件/炼药锅/液体物品 + F3/指令/空桶瞄准三张 UI 图）；
   图片与索引放在仓库外 `.screenshots/feature-showcase-1.21.11/`（纯动态功能不拍；重跑命令同本节）。
 - run config：`build.gradle.kts` 的 `loom.runs.create("clientGameTest")`，运行目录
   **`versions/1.21.11/run-clientgametest/`**（刻意与 `run/` 分开：新目录里没有 `resourcepacks/`，
@@ -866,19 +866,19 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
   1. **宿主 quad 和外壳 quad 都在**（红石填充是叠加，不能让宿主消失，也不能没有外壳）；
   2. 区块图层不是 `SOLID`（外壳透明底，SOLID 会丢像素）；
   3. 外壳 quad 顶点落在本格内（方块空间 0..1，宽松量 0.01px 外扩）。
-- 场景二（元件）：三个下半砖 + 一个下半楼梯；断言：
+- 场景二（计划刻元件）：三个下半砖 + 一个下半楼梯；断言：
   1. 中继器/比较器只发**杆（红石火把）+ 红条**，不发 `smooth_stone`/底板/锁存条；
      **锁定中继器**（下半砖、东侧二极管锁存）显示原版锁形：发 `bedrock` 锁条 + 固定杆的
      `redstone_torch_off`，杆面数正好是同主机的**未锁定**对照的一半（活动杆被锁条替换）；
      未锁定对照不发 `bedrock`。锁条/杆都在宿主顶面（y ≥ 0.5）；
   2. 侦测器只发 `scheduled_tick_observer_front` + `scheduled_tick_observer_port` 两块裁切面，不发侧/顶面；
-     每块平面**双面**（断言朝外 + 朝内两个 nominal face 的 quad 同时存在，共 4 个元件 quad）；
+     每块平面**双面**（断言朝外 + 朝内两个 nominal face 的 quad 同时存在，共 4 个计划刻元件 quad）；
      16×16 面固定在方块内（minY≈0，不抬升）；东侧观察面被诊断石头挡住时不可见，
      截图前把石头移走；
-  3. 下半砖上的元件 y ∈ [0.5, 1.0]；下半楼梯上的中继器有**至少两个高度层**
+  3. 下半砖上的计划刻元件 y ∈ [0.5, 1.0]；下半楼梯上的中继器有**至少两个高度层**
      （南侧 0.5、北侧高半格 1.0，最高 1.3125 = 杆高），验证逐 1/16 像素列抬升；
   4. 中继器能被紧邻的真实红石块点亮（`powered` 翻转）。
-  元件场景放在 **x+36**（与栅栏列隔开两个 section）：侦测器每 4 tick 脉冲会重画本
+  计划刻元件场景放在 **x+36**（与栅栏列隔开两个 section）：侦测器每 4 tick 脉冲会重画本
   section 及邻居，靠得太近会让场景三的"mesh 是否被替换"观测失真。
   截图：`scheduled_tick_oblique`/`scheduled_tick_topdown`/`observer_face_east`/`observer_port_west`/
   `scheduled_tick_stair`/`scheduled_tick_locked`。
@@ -892,14 +892,14 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
   且**各自**落在正确图层（冰 TRANSLUCENT、黑曜石 CUTOUT），并且都在方块内；
   截图 `overlay_translucency`。0.2.4 及以前覆盖层是静态 blockstate part，
   整块状态只有一个图层，这条断言必失败。
-- 每次会落截图到 `screenshots/`：栅栏斜视/近垂直俯视/0 档对比，以及元件斜视/俯视、
+- 每次会落截图到 `screenshots/`：栅栏斜视/近垂直俯视/0 档对比，以及计划刻元件斜视/俯视、
   侦测器东侧五官/西侧输出口、下半楼梯逐像素落差。
-- 场景五（0.2.7，元件时序）：`ScheduledTickTimingTest` 把"元件填充（下半砖/下半楼梯宿主）"与
-  "同一元件作为**原版独立方块**（放石头）"放进几何对应的两个电路，**逐 tick 采样输出并
+- 场景五（0.2.7，计划刻元件时序）：`ScheduledTickTimingTest` 把"计划刻元件填充（下半砖/下半楼梯宿主）"与
+  "同一计划刻元件作为**原版独立方块**（放石头）"放进几何对应的两个电路，**逐 tick 采样输出并
   要求波形完全一致**。33 组场景 / 33 条波形：观察者（单脉冲、A→B 接力、反馈时钟、观察中继器/比较器/红石填充/
   **真实原版红石线**、竖直朝上、**六朝向中的 5 个**、随机模糊、**1 tick 脉冲的
   2/3/4/5 tick 周期列车**、脉冲期内再触发、**宿主自己排刻**、**驱动原版灯 / 原版中继器 /
-  原版红石线**、**元件填充→原版观察者** 与 **原版中继器→原版观察者** 两种混合链、
+  原版红石线**、**计划刻元件填充→原版观察者** 与 **原版中继器→原版观察者** 两种混合链、
   **比较器数值变化不该触发观察者**、**中继器 locked 翻转应当触发观察者**）、
   **原版中继器被填充态中继器宿主侧向锁存**（0.2.9；直接采原版中继器的 `LOCKED`，
   对照组换成真实中继器）、
@@ -909,12 +909,12 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
   对照组设置完先核对"确实还是原版方块"，并断言每个场景至少出现过一次脉冲——否则
   「两边都恒 0」会被误判成通过。
   > ⚠️ **推进 tick 必须调用真实的 `ServerLevel.tickBlock`**（经 `ServerLevelTickBlockInvoker`
-  > 这个只在 1.21.11 gametest 里声明的 `@Invoker`）：元件的计划刻由
+  > 这个只在 1.21.11 gametest 里声明的 `@Invoker`）：计划刻元件的计划刻由
   > `ServerLevelTickBlockMixin` 注入 `tickBlock` 执行，测试若自己写"取状态 → `state.tick`"就
-  > 绕过了注入点，元件永远不 tick，表现为"元件侧波形全 0、原版侧正常"。同时 `LevelTicks`
+  > 绕过了注入点，计划刻元件永远不 tick，表现为"计划刻元件侧波形全 0、原版侧正常"。同时 `LevelTicks`
   > 只执行 `triggerTick <= gameTime`，循环里必须显式 `ServerLevelData.setGameTime` 推进时间。
-  > ⚠️ **对照组不能先垫下半砖再写真实元件方块 / 真实红石线**：那会被 `FillingAbsorption`
-  > 的"元件方块作填充材料格 / 红石线→红石填充"吸收成"宿主 + 旁路条目"，原版侧永远读不到
+  > ⚠️ **对照组不能先垫下半砖再写真实计划刻元件方块 / 真实红石线**：那会被 `FillingAbsorption`
+  > 的"计划刻元件方块作填充材料格 / 红石线→红石填充"吸收成"宿主 + 旁路条目"，原版侧永远读不到
   > `POWERED` / `POWER`。本回归在 relay / clock / sees-repeater / sees-comparator /
   > sees-vanilla-wire / wire-power 六处都踩过，表现为"波形恒 0 却通过"或"只在个别场景失败"。
   >
@@ -933,11 +933,11 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
   > 现在侧向放的是朝 EAST 的中继器，只翻它的 `POWERED`。
   >
   > ⚠️ **朝下的侦测器不在对照内**：原版朝下侦测器观察的正是自己脚下的支撑方块，而
-  > `ObserverBlock.canSurvive` 要求那一格必须存在（RIGID），所以原版永远无法起振；元件填充朝下
-  > 观察的是宿主底面下方那格（无需存在），因此**能**触发。这是"元件贴在宿主表面"的表示法
+  > `ObserverBlock.canSurvive` 要求那一格必须存在（RIGID），所以原版永远无法起振；计划刻元件填充朝下
+  > 观察的是宿主底面下方那格（无需存在），因此**能**触发。这是"计划刻元件贴在宿主表面"的表示法
   > 差异，不属于 I/O 时序，已记进 README 已知限制。
   >
-  > 诊断开关：`./gradlew :1.21.11:runClientGameTest -PdebugScheduledTicks=true` 打开元件刻/
+  > 诊断开关：`./gradlew :1.21.11:runClientGameTest -PdebugScheduledTicks=true` 打开计划刻元件的计划刻/
   > 形状更新的逐行日志（`ScheduledTickComponents.DEBUG`）。
 - 场景六（0.3.0，挖掘移除后的客户端 desync）：`runMiningRemovalRegression` 用**真实客户端挖掘链**
   （`client.gameMode.startDestroyBlock(pos, Direction.UP)` → 本地预测 + 网络包 + 服务端
@@ -945,10 +945,10 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
   下半砖、中继器（facing=north）填充的下半砖；另有 `/liquidphase clear` 的**远程移除对照**
   （无本地预测/ack）。全部放在 x-32、z 0/16/32/48 的独立 section 里，观测窗内玩家静止、时间固定正午。
   - 观测口径不能只看 `SectionMesh` 引用是否变化：**客户端预测本身就会标脏重画一次**（预测态是
-    真实冰/黑曜石/红石线/元件方块），引用必然换过。这里改为记录最终 `SectionMesh` 全部图层的
+    真实冰/黑曜石/红石线/计划刻元件方块），引用必然换过。这里改为记录最终 `SectionMesh` 全部图层的
     `SectionBuffers#getIndexCount()` 之和，再对"当前客户端数据"强制 `setSectionDirtyWithNeighbors`
     重建一次，两者必须相等；同时断言客户端方块状态/旁路表已经收敛（slab + `filling=none` + 空条目）。
-  - 修复前三个挖掘用例都在数据收敛断言上失败：材料回退成 `filling=obsidian`，红石/元件旁路条目复活
+  - 修复前三个挖掘用例都在数据收敛断言上失败：材料回退成 `filling=obsidian`，红石/计划刻元件旁路条目复活
     （原理见 §3.2 的 0.3.0 警告）。修复后数据与网格都正确；远程对照在修复前后都通过，证明问题
     只出在本地挖掘预测/ack 还原这条链。
   - 逐 tick 日志（`removal <用例> tick=N ...`）在失败时能直接看出"预测态 → 服务端正确 → 客户端回退"
@@ -980,7 +980,7 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
 
 `-Dliquidphase.selftest=true`（或环境变量 `LIQUIDPHASE_SELFTEST=true`）启动服务端会在
 `ServerLifecycleEvents.SERVER_STARTED` 跑 `selftest/FillingSelfTest`，断言数为
-**实测 0.3.1（侦测器无效面后）：1.19.4/1.20.1/1.21.1 = 907、1.21.10 = 906、1.21.11 = 905、26.3 = 904，全部 0 failed**。
+**实测 0.3.1：1.19.4/1.20.1/1.21.1 = 907、1.21.10 = 906、1.21.11 = 905、26.3 = 904，全部 0 failed**。
 0.3.0 新增**填充流体出口**回归：登记/354 状态数、旁路表 348 值双射、坐标入口与
 `FillingFluids.stateAt` 同实例、方块状态入口维持空、`isEmpty`/`hasFilling`/`isWater` 合同、
 容器接口接受/写入、`removeBlock` 自动实体化、`fillingFluidState` 门控、自检示例流体扩展契约、
@@ -992,17 +992,17 @@ T4（宿主进功率 9 线格、相邻线功率一致）、T11（活塞把普通
 T14（脉冲中的侦测器被吸收后计划刻仍按 tick key 执行）与 `DiodeBlock.shouldPrioritize`
 的 vanilla mixin 行为断言。
 含 0.1.20 的分派识别回归、0.1.22 的组装初始状态与组合碰撞断言、0.2.0 的旁路表读写/
-红石 updatePower/元件放置空腔/dynamic part 断言，0.2.4 新增的**元件 I/O 露出门控**
+红石 updatePower/计划刻元件装配/dynamic part 断言，0.2.4 新增的**计划刻元件 I/O 露出门控**
 （下半楼梯南/北脸：输入、输出、观察面、比较器 alternate、中继器锁存、红石线连接）
-与**元件资源形状**（69 个模型/9 份贴图；红条 16 像素格；侦测器 6 朝向 × on/off × 4 个无效面组合
+与**计划刻元件资源形状**（69 个模型/9 份贴图；红条 16 像素格；侦测器 6 朝向 × on/off × 4 个无效面组合
 各只有五官/输出口两块双面平面且位于正确边界外侧；未锁定中继器无锁条、锁定中继器带原版基岩锁条
 + 固定杆、杆面数正好是未锁定的一半），
-以及 0.2.7 新增的**元件一致性回归**：
+以及 0.2.7 新增的**计划刻元件一致性回归**：
 `checkComponentNotifications`（A：容器变化→比较器填充排刻、红石填充功率→观察者、并排二极管→锁存、
-装配/拆除→线连接态）、`checkComponentTickChannel`（B：tick key 是原版元件方块、不与宿主共槽）、
+装配/拆除→线连接态）、`checkComponentTickChannel`（B：tick key 是原版计划刻元件方块、不与宿主共槽）、
 **`checkComponentAbsorptionInherit`（C：原样继承含比较器 OutputSignal，覆盖"宿主放进正在输出的比较器格"端到端路径）**、`checkComponentPriority`
 （D：`shouldPrioritize` + 三档优先级）、`checkComponentWireConnections`（E：比较器任意面、
-红石填充向上爬、元件不爬）、`checkComponentMiningSemantics`（G 硬度/瞄准/创造 + J 掉落）、
+红石填充向上爬、计划刻元件不爬）、`checkComponentMiningSemantics`（G 硬度/瞄准/创造 + J 掉落）、
 `checkComponentComparatorAnalogGating`（K）、`checkComponentClientLockMirror`（L）。
 各版本已经收敛到几乎相同，因为断言改成**全量扫描**而不是写死几个代表方块：
 凡是"原生 RenderShape 不是 MODEL 的 filling 宿主"都会被逐个验证，各版本有几个就查几个
@@ -1025,14 +1025,14 @@ T14（脉冲中的侦测器被吸收后计划刻仍按 tick key 执行）与 `Di
 **随包清单 == 运行时集合**（双向集合差，防止"清单两边各错一个、数量仍相等"）、
 **旁路表**（`FillingStorage` 的 put/get/remove/区块替换/快照、`FillingExtras` 关卡级读写、
   写入清 `filling`、`canAcceptExtra` 与 `canAcceptFilling` 的互斥边界）、
-**元件放置空腔判定**（下半砖/下半楼梯接受，整格方块/上半砖拒绝）、
+**计划刻元件装配门控**（任何相容宿主都接受；冰/熔岩/已占格按 `canAcceptExtra` 判定）、
 **组装路径一致性**（0.2.6：`FillingAbsorption.cellOf` 逐种填充对账；`place` 与 `setBlock`
-两条路径对每种填充支持情况必须一致；`player == null` 时元件仍写出条目；落点手势对
-中继器/比较器/侦测器都生效——这几条钉住"元件不能只被逐个调用点打补丁"）、
+两条路径对每种填充支持情况必须一致；`player == null` 时计划刻元件仍写出条目；落点手势对
+中继器/比较器/侦测器都生效——这几条钉住"计划刻元件不能只被逐个调用点打补丁"）、
 **右键调档**（中继器延迟循环 1→2→3→4→1、比较器模式切换、侦测器/空格不可调）、
-**充水冲落**（红石填充/元件被水冲落并清掉条目、材料填充与空格不冲落）、
+**充水冲落**（红石填充/计划刻元件被水冲落并清掉条目、材料填充与空格不冲落）、
 **blockstate 渲染资源**（楼梯宿主可见 + 动态 part；整格宿主/透明宿主都有动态 part；
-  69 个元件子模型 + 9 份裁切贴图存在；中继器/比较器无底板，未锁定中继器无锁条、
+  69 个计划刻元件子模型 + 9 份裁切贴图存在；中继器/比较器无底板，未锁定中继器无锁条、
   锁定中继器带原版基岩锁条（固定杆保留、活动杆替换）；侦测器 6 朝向 × on/off 只有
   五官/输出口两块双面平面且在正确边界外侧）、
 **模型几何**（内缩覆盖层/外壳子模型不带 `cullface`；`filling_*_full` 保留但不再被引用）、
@@ -1095,7 +1095,7 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
 | 破坏含冰楼梯 | 掉楼梯 + 原地留冰；准星瞄楼梯就按楼梯速度挖，瞄填充才按冰算 |
 | 破坏含黑曜石楼梯 | 瞄露出的黑曜石部分需钻石镐；瞄楼梯本体正常速度；破坏后留黑曜石 |
 | 玩家正常挖含填充宿主 | 宿主战利品正常掉落；填充按实体化后 `canSurvive` 留下或掉落，不会因原位保留吞掉宿主掉落 |
-| 从填充侧挖掉填充（材料/红石/元件） | 只移除填充、宿主保留；客户端立即回到无填充外观（不残留覆盖层/外壳），**不需要** F3+A 或重进存档（0.3.0 修，回归见 §3.4.0 场景六） |
+| 从填充侧挖掉填充（材料/红石/计划刻元件） | 只移除填充、宿主保留；客户端立即回到无填充外观（不残留覆盖层/外壳），**不需要** F3+A 或重进存档（0.3.0 修，回归见 §3.4.0 场景六） |
 | 含填充宿主变下落方块 | 起点保留填充，下落实体剥掉填充，落地后不再携带 |
 | 树叶含水/含冰 | 冰填充显示内缩覆盖层、树叶宿主仍可见；`filling=none` 时显示树叶原貌 |
 | 含水楼梯 + 低温降水 | 冻结成含冰填充；光照够时融回水填充 |
@@ -1116,20 +1116,20 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
 | 红石填充输出 | 指向相邻红石线时 -1；指向灯/活塞时满功率；被宿主覆盖的面不输出 |
 | 红石填充信号延迟 | 开关/拆线后**同一 tick** 就更新（不走计划刻） |
 | 瞄准红石外壳挖掘 | 掉红石粉、原地留宿主；瞄准宿主露出部分则正常破坏并留下对应功率红石线 |
-| 右键放元件 | 手持中继器/比较器/侦测器，**普通右键**宿主 → 元件贴在宿主表面；**潜行右键**仍是原版放在宿主上面一格；点**旁边**的方块让元件"落进"宿主格也能装配；不要求有玩家（发射器/命令/其它 mod 同样装配） |
-| 元件方块作填充材料格 | 宿主放进/写进/落进中继器·比较器·侦测器方块所在格 → 吸收成元件填充，继承朝向/延迟/模式/锁定/供电 |
-| 元件放置前提 | 整格方块/上半砖拒绝；已有填充相或旁路条目的格子拒绝 |
-| 破坏元件 | 左键命中元件：清条目 + 掉落对应物品，宿主保留；破坏宿主时元件按“实体化后能否存活”留下真实元件方块或掉物品 |
-| 元件信号 | 中继器/比较器 FACING = 输入面，输出 = `facing.getOpposite()`；侦测器 FACING = 观察面，观察面邻居变化 2 tick 后翻 powered、再 2 tick 复位；**输入面/输出面/观察面/侧向 alternate/锁存两侧面都按宿主相应面是否露出判定**；红石线可连到元件宿主的允许面；侦测器支持上下朝向 |
-| 元件渲染 | 中继器/比较器只画杆 + 红条，逐 1/16 像素列搭在宿主顶面（台阶上两根杆/红条有落差）；**未锁定中继器两根杆，锁定中继器显示原版锁形（活动杆被基岩锁条替换、固定杆保留，锁条同样逐列贴宿主顶面）**；侦测器只画 16×16 五官/输出口裁切面（6 朝向预烘焙、固定在方块内、在宿主相应表面外侧 0.01、双面内外可见），不画底板/锁存条/侦测器侧面 |
+| 右键放计划刻元件 | 手持中继器/比较器/侦测器，**普通右键**宿主 → 计划刻元件贴在宿主表面；**潜行右键**仍是原版放在宿主上面一格；点**旁边**的方块让计划刻元件"落进"宿主格也能装配；不要求有玩家（发射器/命令/其它 mod 同样装配） |
+| 计划刻元件方块作填充材料格 | 宿主放进/写进/落进中继器·比较器·侦测器方块所在格 → 吸收成计划刻元件填充，继承朝向/延迟/模式/锁定/供电 |
+| 计划刻元件放置前提 | 任何相容宿主都接受（含整格方块/上半砖）；已有填充相或旁路条目的格子拒绝；整格方块上装出来的计划刻元件没有可用的 I/O 面 |
+| 破坏计划刻元件 | 左键命中计划刻元件：清条目 + 掉落对应物品，宿主保留；破坏宿主时计划刻元件按“实体化后能否存活”留下真实计划刻元件方块或掉物品 |
+| 计划刻元件信号 | 中继器/比较器 FACING = 输入面，输出 = `facing.getOpposite()`；侦测器 FACING = 观察面，观察面邻居变化 2 tick 后翻 powered、再 2 tick 复位；**输入面/输出面/观察面/侧向 alternate/锁存两侧面都按宿主相应面是否露出判定**；红石线可连到计划刻元件宿主的允许面；侦测器支持上下朝向 |
+| 计划刻元件渲染 | 中继器/比较器只画杆 + 红条，逐 1/16 像素列搭在宿主顶面（台阶上两根杆/红条有落差）；**未锁定中继器两根杆，锁定中继器显示原版锁形（活动杆被基岩锁条替换、固定杆保留，锁条同样逐列贴宿主顶面）**；侦测器只画 16×16 五官/输出口裁切面（6 朝向预烘焙、固定在方块内、在宿主相应表面外侧 0.01、双面内外可见），不画底板/锁存条/侦测器侧面 |
 | 材料填充透明度（0.2.5） | 冰/霜冰覆盖层走 TRANSLUCENT、黑曜石走 CUTOUT（逐 quad），半透明冰透出下方宿主、玻璃板上的黑曜石不被拖进排序层；`VoxelShape.max` 坐标按 (z, x) 传（x/z 不对称宿主上的杆/红条不再错位） |
-| 右键调档（0.2.5） | 宿主无使用键交互时右键：中继器延迟 1→2→3→4→1、比较器比较↔减法；手持方块右键仍是放置、手持元件仍是装配；箱子/告示牌/活板门保持原版交互；侦测器不可调 |
-| 充水冲落（0.2.5） | 含红石填充/元件的宿主被水充入 → 弹出红石粉/元件物品后正常含水；材料填充（冰/霜冰/黑曜石/熔岩）仍按既有规则拒绝水；可冲落判定按条目种类实时判断 |
+| 右键调档（0.2.5） | 宿主无使用键交互时右键：中继器延迟 1→2→3→4→1、比较器比较↔减法；手持方块右键仍是放置、手持计划刻元件仍是装配；箱子/告示牌/活板门保持原版交互；侦测器不可调 |
+| 充水冲落（0.2.5） | 含红石填充/计划刻元件的宿主被水充入 → 弹出红石粉/计划刻元件物品后正常含水；材料填充（冰/霜冰/黑曜石/熔岩）仍按既有规则拒绝水；可冲落判定按条目种类实时判断 |
 | 中继器锁存 | 侧向二极管在**露出**的侧脸输入时锁定、停止翻转；锁定态显示原版锁形（基岩锁条 + 固定杆；逻辑锁定不变、纯视觉） |
-| 活塞推动/拉回含填充宿主（0.2.3） | 黑曜石填充相推不动（推动失败、方块原地不动、无掉落）；其余填充相不随方块移动：推动覆盖/破坏列表摧毁 → 弹出物品（黑曜石掉黑曜石、冰/霜冰无物品、熔岩填充按液体物品开关掉熔岩物品或消失、红石填充掉红石粉、元件掉对应物品），粘性拉动/剩余清格 → 按存活条件保留或掉落（冰→冰块、熔岩→熔岩源、红石填充→对应功率红石线、元件有支撑→真实元件方块，否则掉物品） |
+| 活塞推动/拉回含填充宿主（0.2.3） | 黑曜石填充相推不动（推动失败、方块原地不动、无掉落）；其余填充相不随方块移动：推动覆盖/破坏列表摧毁 → 弹出物品（黑曜石掉黑曜石、冰/霜冰无物品、熔岩填充按液体物品开关掉熔岩物品或消失、红石填充掉红石粉、计划刻元件掉对应物品），粘性拉动/剩余清格 → 按存活条件保留或掉落（冰→冰块、熔岩→熔岩源、红石填充→对应功率红石线、计划刻元件有支撑→真实计划刻元件方块，否则掉物品） |
 | 传送门宿主 | 下界门/末地门/末地折跃门可含材料填充，且补注入 `WATERLOGGED` 后含水语义与其他宿主一致（水桶灌/取、流体态、带填充拒水）；含冰/霜冰/黑曜石时整格碰撞堵住传送门（预期） |
-| 旁路表持久化 | 30 s 自动保存 + 关服保存；重启后红石功率/元件参数保持；`world/data/liquidphase_<dimension>.dat` 存在 |
-| 旁路表同步 | 进入世界/加载区块/切维度后客户端能看到红石/元件；服务端写表后同维度所有玩家收到更新（含尚未开始追踪的玩家）；区块回包是**完整权威快照并整块替换**（清除客户端本地残留、被清除位置也标脏重画）；材料填充 filling-only 状态变化经 `requiresRender` 补门重画 |
+| 旁路表持久化 | 30 s 自动保存 + 关服保存；重启后红石功率/计划刻元件参数保持；`world/data/liquidphase_<dimension>.dat` 存在 |
+| 旁路表同步 | 进入世界/加载区块/切维度后客户端能看到红石/计划刻元件；服务端写表后同维度所有玩家收到更新（含尚未开始追踪的玩家）；区块回包是**完整权威快照并整块替换**（清除客户端本地残留、被清除位置也标脏重画）；材料填充 filling-only 状态变化经 `requiresRender` 补门重画 |
 | 旧存档 | 不兼容：`filling` 取值域变更，旧状态无法映射（预期，README 已写明） |
 | 存档保存/重载 | 填充保持 |
 | 关闭 `fillingEnabled` | 旧存档的填充丢失（预期，README 已写明） |
@@ -1167,13 +1167,13 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
    ② `ShapeFallbackMixin`（状态级 outline/collision/occlusion/support/visual 兜底）；
    ③ `BlockBehaviourMixin`（块级兜底，带"仅带填充状态/旁路条目所在格才兜底"的递归保护）。
    另 `FillingStateRefresher` 对 `initCache()` 加了 try/catch，单个宿主异常只记日志不中断启动。
-1. **红石填充/元件填充不再是状态取值**（0.2.0，方案 C）：`filling` 只保留 8 个材料类别
-   （`none` / `lava` / `obsidian` / `ice` / `frosted_0..3`），红石功率（0–15）与元件填充
+1. **红石填充/计划刻元件填充不再是状态取值**（0.2.0，方案 C）：`filling` 只保留 8 个材料类别
+   （`none` / `lava` / `obsidian` / `ice` / `frosted_0..3`），红石功率（0–15）与计划刻元件填充
    （中继器/比较器/侦测器）的全部参数压在旁路表 `FillingExtra` 里。宿主方块本身不变，
    不再有组合方块注册、`COMPOSITE_TO_HOST` 表、`RedstoneFillingBlock` 标记接口。
    **旧存档不兼容**（属性取值域变更）。1.21.11 实测注入 413 个方块、总状态 176,563。
    完整表示法见 `docs/plan-c-elements.md`。
-2. **红石填充/元件宿主覆盖面**：动态渲染入口对**全部**相容宿主生成——口径是"运行时真的拿到
+2. **红石填充/计划刻元件宿主覆盖面**：动态渲染入口对**全部**相容宿主生成——口径是"运行时真的拿到
    `filling` 属性的方块"，0.2.0 各版本为 **311 / 313 / 340 / 413 / 413 / 508 个**
    （`tools/gen_filling_blocks.py` 的 `EXPECTED_COUNTS` 硬校验；0.2.0 新增传送门三件套）。
    含树叶/格栅/玻璃板/铁栏杆/梯子/锁链/铜栏杆/铜锁链/铜灯笼/墙告示牌/羊毛楼梯等。
@@ -1185,22 +1185,23 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
    1.19.4–1.21.11 由 `FillingRenderLayerMixin` 直接注入 `ItemBlockRenderTypes`；
    26.3 没有该类，按贴图透明度自动推导。
    注意 1.21.11 的原版 blockstate/模型 JSON **不支持** `render_type`。
-3. **元件填充（中继器/比较器/侦测器）已实现**（0.2.0 起；0.2.4 按规划重做渲染与 I/O；
+3. **计划刻元件填充（中继器/比较器/侦测器）已实现**（0.2.0 起；0.2.4 按规划重做渲染与 I/O；
    0.2.7 按一致性审计修完行为，详见 §3.3.3）：
-   **普通右键**宿主上表面装配（潜行右键保留原版放在上面一格）。放置前提是足迹内存在
-   顶面空腔（`top < 1`）：下半砖/下半楼梯可以，整格方块/上半砖拒绝（0.2.7 未改放置边界）。
+   **普通右键**宿主上表面装配（潜行右键保留原版放在上面一格）。任何相容宿主都能装配，
+   不要求顶面空腔：整格方块/上半砖也接受；整格方块的所有面都是完整整面，装在上面的计划刻元件
+   没有可用的 I/O 面（上半砖只有顶面是完整整面）。
    中继器/比较器只渲染杆与红条（1/16 像素列逐列贴在宿主顶面）；**锁定中继器还原原版锁形**
    （基岩锁条替换活动杆、固定杆保留；锁条同样逐列贴宿主顶面）；侦测器只渲染 16×16
    五官/输出口（6 朝向预烘焙、固定在方块内、在宿主相应表面外侧 0.01、双面内外可见）。
    输入/输出/观察面/侧向 alternate/锁存/红石线连接都按宿主相应面露出判定。
-   计划刻的 tick key 是**原版元件方块**（不与宿主共槽）；写表通知统一走 `FillingNotifications`。
+   计划刻的 tick key 是**原版计划刻元件方块**（不与宿主共槽）；写表通知统一走 `FillingNotifications`。
    信号语义、几何与宿主形状采样见 `docs/plan-c-elements.md`；状态预算与旧方案
    （`docs/state-budget-analysis.md`、`docs/milestone-2.5-repeater-proposal.md`）只作历史记录。
-   > ⚠️ **不要重新引入"每个元件参数一个属性"或"元件参数并进 `filling` 取值域"的方案。**
+   > ⚠️ **不要重新引入"每个计划刻元件参数一个属性"或"计划刻元件参数并进 `filling` 取值域"的方案。**
    > 状态数是**相乘**的：`24 × 33 × 17 × 13` = 36.7 亿，越过 `int` 状态 id 空间；
    > 并进取值域则 1.21.11 至少 81.3 万状态（V=84）。现行实现把参数放进旁路表，
    > `filling` 固定 8 值，总状态 176,563。
-   > 新增元件种类时只加 `FillingExtra.Kind` 与子模型，**不要动 `filling` 取值域**。
+   > 新增计划刻元件种类时只加 `FillingExtra.Kind` 与子模型，**不要动 `filling` 取值域**。
 4. 行为层已做服务端自检（0.2.7：六版本实测 562/562/562/563/562/561 passed，全部 0 failed）+ 启动冒烟 + 6 版本编译；
    **渲染层与剔除面已在真实客户端（1.21.11 `runClient`）取证修复**：
    带填充状态图层为 CUTOUT（半透明宿主保持 TRANSLUCENT）、内缩覆盖层/外扩外壳的
@@ -1225,15 +1226,15 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
      写入时把 `filling` 清回 `none`、并清掉含水（0.2.3 清含水，一格只表达一个被含的填充）；
      `canAcceptFilling` 反向也检查条目为空；
    - 方块被换成**另一个方块**时由 `LevelChunkExtraMixin` 在**方块写入流程内部**清条目
-     （`Notify.INSIDE_BLOCK_WRITE`，只补元件前方通知；基础通道由那次 `setBlock` 自己发），
+     （`Notify.INSIDE_BLOCK_WRITE`，只补计划刻元件前方通知；基础通道由那次 `setBlock` 自己发），
      并且优先让移除钩子（`onRemove`/`affectNeighborsAfterRemoval`）先读条目做实体化/掉落，
      只有移除钩子没跑时才由 mixin 的 RETURN 兜底补一次；换成空气留给 `onRemove` 读取红石功率
      以留下红石线；
-   - 元件几何/信号/连接判定一律按坐标查表，不能只看 `BlockState`（状态里没有元件信息）；
-   - 元件计划刻的 tick key 是**原版元件方块**（见 §3.3.3 B），不是宿主方块；
+   - 计划刻元件几何/信号/连接判定一律按坐标查表，不能只看 `BlockState`（状态里没有计划刻元件信息）；
+   - 计划刻元件的计划刻 tick key 是**原版计划刻元件方块**（见 §3.3.3 B），不是宿主方块；
    - 写表后的邻居通知只走 `FillingNotifications`，不要在调用点手写 `updateNeighborsAt`。
    > ⚠️ `Filling.isFrosted()` / `isSolid()` 仍必须用**显式区间**，不要用无上界的
-   > `ordinal()` 相对序关系。红石/元件已不在枚举里，但霜冰取值仍排在中间。
+   > `ordinal()` 相对序关系。红石/计划刻元件已不在枚举里，但霜冰取值仍排在中间。
 7. **`Unknown property 'filling'`（已修复）**：1.21.10+ 的多面体家族
    （glow_lichen / sculk_vein / resin_clump）统一成 `MultifaceBlock`，早期
    `FillingCapableMixin` 的 stonecutter 分支仍写着旧的 `GlowLichenBlock`/`SculkVeinBlock`，
@@ -1272,9 +1273,9 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
 
 9. **0.2.5 已知限制（README 与 §7 必须保持一致）**：
    - **旧存档不兼容**：`filling` 取值域变更，旧状态无法映射。
-   - **元件只能放在有顶面空腔的宿主**：下半砖/下半楼梯等（足迹内存在 `top < 1` 的列）可以，
-     整格方块/上半砖拒绝。
-   - **元件参数与红石功率在旁路表里，不随活塞移动**：推动宿主时该格条目被清掉（元件丢弃）。
+   - **整格方块上的计划刻元件没有可用的 I/O 面**：整格方块与整格宿主的所有面都是完整整面，
+     装在上面的计划刻元件不会输入或输出；上半砖只有顶面是完整整面，其余面仍可输入/输出。
+   - **计划刻元件参数与红石功率在旁路表里，不随活塞移动**：推动宿主时该格条目被清掉（计划刻元件丢弃）。
    - **中继器 `locked` 显示原版锁形**：活动杆被基岩锁条替换、固定杆保留；锁定**逻辑**本身不变
      （`ScheduledTickComponents` 侧向锁存），这只是视觉，未锁定态仍是两根杆。
    - **1.19.4–1.21.11 所有填充宿主方块（所有状态）都走 CUTOUT**，失去原版 SOLID 的 mipmap
@@ -1283,28 +1284,28 @@ mixin **只能注入目标类自己声明的方法**。每次升版本必须重�
    - **含固体填充的传送门会被整格碰撞堵住**：下界门/末地门/末地折跃门含冰/霜冰/黑曜石时，
      固体填充整格碰撞是通用规则。
    - **Sodium/光影**：渲染走 Fabric Rendering API（Indigo），未承诺 Sodium 兼容。
-   - **`getRenderShape` 对全部填充宿主状态强制 `MODEL`**：红石/元件存在性在状态里看不出来；
+   - **`getRenderShape` 对全部填充宿主状态强制 `MODEL`**：红石/计划刻元件存在性在状态里看不出来；
      隐形宿主（barrier/light/告示牌）的 blockstate 模型本身没有 `elements`，不会凭空多出几何。
-   - 红石填充没有弱充能方块能力；**破坏宿主时元件按“实体化后能否存活”留下或掉落**；
-     活塞覆盖/破坏列表/冲水仍掉；被另一个方块直接替换统一不掉、只清表。直接拆元件时创造模式与"侦测器没带正确工具"不掉，0.2.7 J-1）。
+   - 红石填充没有弱充能方块能力；**破坏宿主时计划刻元件按“实体化后能否存活”留下或掉落**；
+     活塞覆盖/破坏列表/冲水仍掉；被另一个方块直接替换统一不掉、只清表。直接拆计划刻元件时创造模式与"侦测器没带正确工具"不掉，0.2.7 J-1）。
    - **中继器/比较器只渲染杆与红条**：原版 2px 平滑石底板不画；中继器锁定态额外画原版
       基岩锁条（替换活动杆、固定杆保留），未锁定态仍是两根杆。杆/红条/锁条按
      1/16 像素列贴宿主顶面，楼梯高半格那侧的杆会升到方块顶面之上（"每像素搭最高处"
      的直接结果）。
    - **侦测器只渲染 16×16 五官/输出口**：六朝向预烘焙、固定在方块内、画在宿主相应
      表面外侧 0.01；平面双面（内外可见）；不渲染侧/顶/底面，楼梯上与宿主露出的侧脸可能重叠。
-   - **元件 I/O 的露出是整面判定**：`Block.isFaceFull == false` 即算露出（与红石填充同），
+   - **计划刻元件 I/O 的露出是整面判定**：`Block.isFaceFull == false` 即算露出（与红石填充同），
      部分被覆盖的面仍可输入/输出。
    - **右键调档只对没有使用键交互的宿主生效**（0.2.5）：箱子/告示牌/活板门/光源方块等
      保持原版交互；只有中继器与比较器可调，侦测器没有参数。
 
-10. **元件填充与原版独立方块的功能差异（0.2.7 已按审计裁定修完）**：逐条实现位置见
+10. **计划刻元件填充与原版独立方块的功能差异（0.2.7 已按审计裁定修完）**：逐条实现位置见
     AGENTS §3.3.3 与 [`docs/element-consistency-audit.md`](docs/element-consistency-audit.md)。
     仍保留的结构性差异只有：
-    - 元件宿主格的 `isSignalSource()` 仍为 false：两个原版调用点（刷怪、铁轨）已按坐标补，
+    - 计划刻元件宿主格的 `isSignalSource()` 仍为 false：两个原版调用点（刷怪、铁轨）已按坐标补，
       但第三方 mod 直接调 `isSignalSource()` 的那条不可达；
-    - 元件不提供碰撞（中继器/比较器/侦测器都不加），这是"元件贴在宿主表面"表示法的取舍；
-    - 放置边界按用户口径**未改**：碰撞为空的 80 种宿主仍可装配、细柱宿主上杆/红条仍可能
-      被拆成两截（无表面列落 0）；
-    - 元件仍只能放在有顶面空腔的宿主上；中继器 `locked` 显示原版锁形（基岩锁条 + 固定杆，
-      逻辑锁定本身不变）。
+    - 计划刻元件不提供碰撞（中继器/比较器/侦测器都不加），这是"计划刻元件贴在宿主表面"表示法的取舍；
+    - 放置前提只看相容宿主与填充门控（`canAcceptExtra`），不看顶面空腔：整格方块/上半砖也能装配；
+      整格方块上装出来的计划刻元件没有可用的 I/O 面。碰撞为空的 80 种宿主仍可装配、细柱宿主上杆/红条
+      仍可能被拆成两截（无表面列落 0）；
+    - 中继器 `locked` 显示原版锁形（基岩锁条 + 固定杆，逻辑锁定本身不变）。

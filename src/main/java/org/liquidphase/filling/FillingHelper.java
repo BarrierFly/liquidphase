@@ -83,7 +83,7 @@ public final class FillingHelper {
      * 真正的"写填充"入口：清掉同格的旁路条目（同格只表达一种填充），再写方块状态。
      * <p>
      * 所有会改 {@code filling} 的路径都必须走这里，否则旁路表与状态会漂移
-     * （例如含红石填充/元件的格子被熔岩覆盖后，表里还留着旧条目）。
+     * （例如含红石填充/计划刻元件的格子被熔岩覆盖后，表里还留着旧条目）。
      */
     public static BlockState setFilling(LevelAccessor level, BlockPos pos, BlockState state, Filling filling, int flags) {
         if (filling != Filling.NONE) {
@@ -97,7 +97,7 @@ public final class FillingHelper {
     }
 
     /**
-     * {@return 该格能否写入红石/元件条目}（同格只表达一种填充）
+     * {@return 该格能否写入红石/计划刻元件条目}（同格只表达一种填充）
      * <p>
      * 现有填充相可替换（空/含水/熔岩）时放行——写红石填充会把材料填充清回 {@code NONE}；
      * 冰/霜冰/黑曜石填充拒绝（与 0.1.17 的互斥语义一致）。
@@ -148,7 +148,7 @@ public final class FillingHelper {
         if (filling == Filling.NONE || !state.hasProperty(FILLING)) {
             return false;
         }
-        // 同格只表达一种填充：已经有红石/元件条目时不允许再写填充相。
+        // 同格只表达一种填充：已经有红石/计划刻元件条目时不允许再写填充相。
         if (level != null && !FillingExtra.isEmpty(FillingExtras.get(level, pos))) {
             return false;
         }
@@ -165,7 +165,7 @@ public final class FillingHelper {
     /**
      * {@return 同状态剥掉材料填充相与含水标志后的版本（0.2.3 清含水）}
      * <p>
-     * 写入红石/元件条目时对宿主状态用这个：一格只表达一个被含的填充，条目本身就是一个被含的填充，
+     * 写入红石/计划刻元件条目时对宿主状态用这个：一格只表达一个被含的填充，条目本身就是一个被含的填充，
      * 水不能再留在格内（含水 + 条目会变成两个被含的填充）。熔岩填充同样清回 none；
      * 已是干净状态时返回同一实例（{@code setValue} 对未变化取值返回缓存实例）。
      */
@@ -187,11 +187,11 @@ public final class FillingHelper {
     }
 
     /**
-     * {@return 充水时"冲落"该格的红石/元件条目（0.2.5）}
+     * {@return 充水时"冲落"该格的红石/计划刻元件条目（0.2.5）}
      * <p>
      * 语义对齐原版：水会把红石粉、红石火把这类附着件冲掉，然后占住那一格。这里的处理是
      * 先按 {@link FillingExtra#isWashable} 判定条目是否可冲落，可冲落则
-     * <b>弹出对应物品并清掉条目</b>（红石填充掉红石粉、元件掉对应元件物品，
+     * <b>弹出对应物品并清掉条目</b>（红石填充掉红石粉、计划刻元件掉对应计划刻元件物品，
      * 口径与活塞路径共用 {@link FillingDrops#droppedItem}），然后调用方再正常充水。
      * <p>
      * 判定是实时的（读条目种类），所以以后新增"可冲落"的条目种类不用改这里。
@@ -205,7 +205,7 @@ public final class FillingHelper {
         }
         ItemStack drop = FillingDrops.droppedItem(getFilling(level.getBlockState(pos)), extra);
         // 水马上要占住这一格（调用方紧接着 setBlock）：邻居变化与形状更新由那次写入自己发，
-        // 条目清理只补元件特有的前方通知。
+        // 条目清理只补计划刻元件特有的前方通知。
         FillingExtras.set(level, pos, FillingExtra.EMPTY, FillingExtras.Notify.INSIDE_BLOCK_WRITE);
         if (level instanceof ServerLevel serverLevel && !drop.isEmpty()) {
             Block.popResource(serverLevel, pos, drop);
@@ -243,7 +243,7 @@ public final class FillingHelper {
                 return false;
             }
             return !FillingExtra.isScheduledTickComponent(extra)
-                || level instanceof Level actualLevel && org.liquidphase.scheduledtick.ScheduledTickComponents.hasCavity(actualLevel, pos, state);
+                || level instanceof Level actualLevel && org.liquidphase.scheduledtick.ScheduledTickComponents.canAcceptComponent(actualLevel, pos, state);
         }
         Filling filling = org.liquidphase.fluid.FillingFluids.fillingOf(fluid.getType());
         return filling != Filling.NONE && canAcceptFilling(state, level, pos, filling);
@@ -270,7 +270,7 @@ public final class FillingHelper {
             && fillWithFilling(level, pos, state, fluid);
     }
 
-    /** 指令 / 调试入口：清掉该格的材料填充、红石/元件条目与含水标志。 */
+    /** 指令 / 调试入口：清掉该格的材料填充、红石/计划刻元件条目与含水标志。 */
     public static boolean clearFilling(Level level, BlockPos pos, BlockState state) {
         if (!state.hasProperty(FILLING)) {
             // 非宿主（例如海草/珊瑚）也有 WATERLOGGED；不要清掉它们的水。
@@ -286,7 +286,7 @@ public final class FillingHelper {
         return true;
     }
 
-    /** 写入一个 FluidState；材料填充、红石与元件分别委托现有写入口。 */
+    /** 写入一个 FluidState；材料填充、红石与计划刻元件分别委托现有写入口。 */
     public static boolean fillWithFilling(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid) {
         if (!org.liquidphase.fluid.FillingFluids.isPlaceableFilling(fluid)
             || !canAcceptFilling(state, level, pos, fluid)) {

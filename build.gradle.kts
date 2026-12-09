@@ -196,7 +196,7 @@ loom {
             property("fabric.client.gametest", "true")
             property("fabric.client.gametest.disableNetworkSynchronizer", "true")
             // 诊断开关：`./gradlew :1.21.11:runClientGameTest -PdebugScheduledTicks=true` 时会打开
-            // 元件刻/形状更新的逐行日志（排查时序问题用，默认关闭）。
+            // 计划刻元件的计划刻/形状更新的逐行日志（排查时序问题用，默认关闭）。
             if (project.hasProperty("debugScheduledTicks")) {
                 property("liquidphase.debug.scheduledTicks", "true")
             }

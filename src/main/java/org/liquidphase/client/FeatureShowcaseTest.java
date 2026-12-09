@@ -211,7 +211,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
             shot(context, sp, origin, CIRCUIT_X + 2.0, 0.0, -0.8, CIRCUIT_X + 2.0, 0.45, ROW_Z,
                 WORLD_FOV, "09_redstone_circuit", true);
 
-            // ---- 10 元件总览：中继器 / 比较器 / 侦测器 ----
+            // ---- 10 计划刻元件总览：中继器 / 比较器 / 侦测器 ----
             shot(context, sp, origin, COMPONENTS_X + 1.0, 0.0, -2.6, COMPONENTS_X + 1.0, 0.55, ROW_Z,
                 WORLD_FOV, "10_scheduled_tick_overview", true);
 

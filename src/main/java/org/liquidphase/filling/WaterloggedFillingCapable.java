@@ -22,7 +22,7 @@ import net.minecraft.world.level.material.Fluids;
  * <ul>
  *   <li>有材料填充（{@code filling != none}）时拒绝水；</li>
  *   <li>无材料填充时水走 {@code SimpleWaterloggedBlock} 的默认实现；</li>
- *   <li>红石/元件条目（0.2.5 起）：<b>可冲落</b>——水会先把它冲掉（弹出对应物品），
+ *   <li>红石/计划刻元件条目（0.2.5 起）：<b>可冲落</b>——水会先把它冲掉（弹出对应物品），
  *       然后正常充水，对齐原版"水冲掉红石粉/红石火把"的语义。判定走
  *       {@link org.liquidphase.fluid.FillingFluids#isWashable(int)}，是实时的（以后新增可冲落种类不用改这里）。</li>
  * </ul>
@@ -43,7 +43,7 @@ public interface WaterloggedFillingCapable extends FillingCapable, SimpleWaterlo
         if (FillingHelper.getFilling(state) != Filling.NONE) {
             return false;
         }
-        // 0.2.5：可冲落的条目（红石填充/元件）不阻止充水——真正冲落在 placeLiquid 里做，
+        // 0.2.5：可冲落的条目（红石填充/计划刻元件）不阻止充水——真正冲落在 placeLiquid 里做，
         // 探测阶段保持"未改变世界"（流体引擎会先 canPlaceLiquid 再 placeLiquid）。
         return SimpleWaterloggedBlock.super.canPlaceLiquid(level, pos, state, fluid);
     }
@@ -89,7 +89,7 @@ public interface WaterloggedFillingCapable extends FillingCapable, SimpleWaterlo
         if (FillingHelper.getFilling(state) != Filling.NONE) {
             return false;
         }
-        // 0.2.5：水冲落可冲落的条目（红石填充/元件），再照常充水。
+        // 0.2.5：水冲落可冲落的条目（红石填充/计划刻元件），再照常充水。
         // 放在这里而不是 canPlaceLiquid 里，是因为探测阶段应当无副作用。
         if (level instanceof Level actualLevel && FillingHelper.washOut(actualLevel, pos)) {
             state = actualLevel.getBlockState(pos);

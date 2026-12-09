@@ -8,7 +8,7 @@ import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingHelper;
 
 /**
- * 元件/红石/材料填充的渲染选择（纯逻辑，服务端也安全：不引用任何客户端类）。
+ * 计划刻元件/红石/材料填充的渲染选择（纯逻辑，服务端也安全：不引用任何客户端类）。
  * <p>
  * 动态模型在区块构建期按坐标查旁路表与状态，选出要发射的子模型 id 与旋转角：
  * <ul>
@@ -172,7 +172,7 @@ public final class ScheduledTickRenderSupport {
      * 依次是 **Z、X**（源码：{@code findIndex(AxisCycle.FORWARD.cycle(Y)=Z, a)}、
      * {@code findIndex(BACKWARD.cycle(Y)=X, b)}；1.19.4 的等价入口 {@code getEndingCoord}
      * 用的是同一套 AxisCycle）。传成 (x, z) 时 x/z 不对称的宿主（栅栏柱、台阶、楼梯、墙）
-     * 会取到相邻列的高度，元件几何出现错位/悬空/埋入。
+     * 会取到相邻列的高度，计划刻元件几何出现错位/悬空/埋入。
      * 六版本口径一致，所以这里统一按 (z, x) 传。
      */
     public static double columnTop(VoxelShape shape, double x, double z) {

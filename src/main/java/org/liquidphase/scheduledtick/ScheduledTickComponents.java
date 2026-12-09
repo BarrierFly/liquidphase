@@ -29,9 +29,9 @@ import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.filling.FillingHelper;
 import org.liquidphase.redstone.RedstoneBlocks;
 /**
- * 元件填充（中继器 / 比较器 / 侦测器）的逻辑。
+ * 计划刻元件填充（中继器 / 比较器 / 侦测器）的逻辑。
  * <p>
- * 元件不占方块、不占状态：参数全部在旁路表里（{@link FillingExtra}）。这里实现
+ * 计划刻元件不占方块、不占状态：参数全部在旁路表里（{@link FillingExtra}）。这里实现
  * 放置、输入/输出、计划刻与锁存。信号语义照抄原版对应方块（默认评估器口径）：
  * <ul>
  *   <li>中继器/比较器的 {@code facing} = **输入面**，输出面 = {@code facing.getOpposite()}
@@ -41,11 +41,11 @@ import org.liquidphase.redstone.RedstoneBlocks;
  *   <li>被宿主遮住的面不输入也不输出（复用 {@link RedstoneBlocks#exposed}）。</li>
  * </ul>
  * <p>
- * <b>计划刻（0.2.7）</b>：元件的计划刻用**原版元件方块本身**当 tick key
+ * <b>计划刻（0.2.7）</b>：计划刻元件的计划刻用**原版计划刻元件方块本身**当 tick key
  * （中继器 → {@link Blocks#REPEATER}、比较器 → {@link Blocks#COMPARATOR}、侦测器 →
  * {@link Blocks#OBSERVER}），由 {@code ServerLevel.tickBlock} 的 HEAD 注入识别后执行。
- * 这样元件的计划刻与宿主的计划刻是两个独立槽位，互不吞刻；也不引入任何新方块类型，
- * 旧存档里由原版元件方块排下的刻（吸收真实元件时）会继续执行，所以吸收时"填充形态直接照常继承"。
+ * 这样计划刻元件的计划刻与宿主的计划刻是两个独立槽位，互不吞刻；也不引入任何新方块类型，
+ * 旧存档里由原版计划刻元件方块排下的刻（吸收真实计划刻元件时）会继续执行，所以吸收时"填充形态直接照常继承"。
  * <p>
  * <b>通知（0.2.7）</b>：旁路表写入后的三条通道（邻居变化 / 形状更新 / 模拟量通知）集中在
  * {@link org.liquidphase.filling.FillingNotifications#entryChanged}，按原版 {@code Level.setBlock}
@@ -53,11 +53,8 @@ import org.liquidphase.redstone.RedstoneBlocks;
  */
 public final class ScheduledTickComponents {
 
-    /** 诊断开关：-Dliquidphase.debug.scheduledTicks=true 时把元件刻/形状更新打一行日志。 */
+    /** 诊断开关：-Dliquidphase.debug.scheduledTicks=true 时把计划刻元件的计划刻/形状更新打一行日志。 */
     public static final boolean DEBUG = Boolean.getBoolean("liquidphase.debug.scheduledTicks");
-
-    /** 元件几何的最小"空腔"判据：足迹内至少有一列顶面低于整格。 */
-    private static final double MIN_CAVITY = 1.0;
 
     private ScheduledTickComponents() {
     }
@@ -92,11 +89,11 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 该条目对应的原版元件方块（计划刻 tick key / 邻居通知的 source block）}
+     * {@return 该条目对应的原版计划刻元件方块（计划刻 tick key / 邻居通知的 source block）}
      * <p>
      * 中继器/比较器/侦测器分别映射到 {@code minecraft:repeater} / {@code comparator} / {@code observer}。
      * 这三个方块都**不是**相容宿主（没有 {@code filling} 属性），所以它们自身的计划刻永远不会
-     * 与我们的元件刻混在一起；同时它们都是原版 {@code isSignalSource() == true} 的方块，
+     * 与我们的计划刻元件的计划刻混在一起；同时它们都是原版 {@code isSignalSource() == true} 的方块，
      * 用它们当通知来源时，依赖 {@code Block.defaultBlockState().isSignalSource()} 的原版逻辑
      * （例如 {@code RailBlock.updateState}）能原样生效。
      */
@@ -110,7 +107,7 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 真实元件方块状态对应的旁路条目（kind + 朝向/延迟/模式/锁定/供电）；不是元件方块返回 EMPTY}
+     * {@return 真实计划刻元件方块状态对应的旁路条目（kind + 朝向/延迟/模式/锁定/供电）；不是计划刻元件方块返回 EMPTY}
      * <p>
      * 0.2.3 的"填充材料格"口径：中继器/比较器/侦测器方块本身也能被宿主吸收
      * （宿主放进它所在的格、setBlock 写进宿主格、下落宿主落进去），参数完整继承该方块的状态。
@@ -150,7 +147,7 @@ public final class ScheduledTickComponents {
         return FillingExtra.isScheduledTickComponent(FillingExtras.get(level, pos));
     }
 
-    /** {@return 该格元件几何可用的"宿主顶面高度"（0–1，逐列）} */
+    /** {@return 该格计划刻元件几何可用的"宿主顶面高度"（0–1，逐列）} */
     public static double hostTop(Level level, BlockPos pos, BlockState host, double localX, double localZ) {
         VoxelShape shape = host.getCollisionShape(level, pos, CollisionContext.empty());
         if (shape == null || shape.isEmpty()) {
@@ -166,32 +163,17 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 足迹内是否存在"有空间"的列（放置前提，文档 §2.2）}
+     * {@return 该宿主能否装配计划刻元件}
      * <p>
-     * 填充门控（0.2.3 通用化）：与红石填充共用同一条"可写入"判定
-     * {@link FillingHelper#canAcceptExtra}——条目为空且现有填充相为空（含水可写，水被清掉）
-     * 或熔岩（被清回 none）；冰/霜冰/黑曜石填充不可覆盖。元件不再要求"严格空填充"。
+     * 与红石填充共用同一条"可写入"判定 {@link FillingHelper#canAcceptExtra}：宿主必须带
+     * {@code filling} 属性，条目为空，且现有填充相为空（含水可写，水被清掉）或可替换（熔岩
+     * 被清回 none）；冰/霜冰/黑曜石填充不可覆盖。
+     * <p>
+     * 不要求宿主顶面有空腔：整格方块、上半砖等顶面满格的宿主同样可以装配。计划刻元件的
+     * 输入/输出仍按宿主各面是否完整判定（{@code RedstoneBlocks.exposed}），与装配前提无关。
      */
-    public static boolean hasCavity(Level level, BlockPos pos, BlockState host) {
-        if (!FillingHelper.hasFillingProperty(host) || !FillingHelper.canAcceptExtra(level, pos, host)) {
-            return false;
-        }
-        VoxelShape shape = host.getCollisionShape(level, pos, CollisionContext.empty());
-        if (shape == null || shape.isEmpty()) {
-            return true;
-        }
-        for (int i = 0; i < 16; i++) {
-            for (int j = 0; j < 16; j++) {
-                // (z, x) 顺序，同 ScheduledTickRenderSupport.columnTop（0.2.5 修）。
-                // 这里 16×16 对称采样，换序不改变"是否存在空腔列"的结论，
-                // 但保持与采样口径一致，避免以后改成非对称采样时再次踩坑。
-                double top = shape.max(Direction.Axis.Y, (j + 0.5) / 16.0, (i + 0.5) / 16.0);
-                if (top == Double.NEGATIVE_INFINITY || top < MIN_CAVITY) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    public static boolean canAcceptComponent(Level level, BlockPos pos, BlockState host) {
+        return FillingHelper.hasFillingProperty(host) && FillingHelper.canAcceptExtra(level, pos, host);
     }
 
     // ------------------------------------------------------------------
@@ -199,7 +181,7 @@ public final class ScheduledTickComponents {
     // ------------------------------------------------------------------
 
     /**
-     * 在宿主上表面放一个元件。{@code facing} 按元件语义解释（中继器/比较器 = 输入面，
+     * 在宿主上表面放一个计划刻元件。{@code facing} 按计划刻元件语义解释（中继器/比较器 = 输入面，
      * 侦测器 = 观察面）。
      * <p>
      * 写入条目时宿主状态剥掉材料填充相与含水标志（清含水 / 覆盖熔岩填充）——
@@ -207,7 +189,7 @@ public final class ScheduledTickComponents {
      * {@code getStateForPlacement} 的算式算好，条目只写一次（原版一次放置只做一次 {@code setBlock}）。
      */
     public static boolean place(Level level, BlockPos pos, BlockState host, FillingExtra.Kind kind, Direction facing) {
-        if (!hasCavity(level, pos, host)) {
+        if (!canAcceptComponent(level, pos, host)) {
             return false;
         }
         BlockState stripped = FillingHelper.withoutFillingAndWater(host);
@@ -230,11 +212,11 @@ public final class ScheduledTickComponents {
     }
 
     /**
- * 按给定的完整条目录入元件（供 FluidState/指令使用）：保留朝向、延迟、模式、锁存与
+ * 按给定的完整条目录入计划刻元件（供 FluidState/指令使用）：保留朝向、延迟、模式、锁存与
  * 供电，不再按“新放置”重置参数。
  */
     public static boolean install(Level level, BlockPos pos, BlockState host, int extra) {
-        if (!FillingExtra.isScheduledTickComponent(extra) || !hasCavity(level, pos, host)) {
+        if (!FillingExtra.isScheduledTickComponent(extra) || !canAcceptComponent(level, pos, host)) {
             return false;
         }
         BlockState stripped = FillingHelper.withoutFillingAndWater(host);
@@ -258,7 +240,7 @@ public final class ScheduledTickComponents {
         };
     }
 
-    /** {@return 该条目的伪状态（原版元件方块）——挖掘硬度/工具判定与渲染无关} */
+    /** {@return 该条目的伪状态（原版计划刻元件方块）——挖掘硬度/工具判定与渲染无关} */
     public static BlockState pseudoState(int extra) {
         return switch (FillingExtra.kind(extra)) {
             case REPEATER -> Blocks.REPEATER.defaultBlockState();
@@ -269,7 +251,7 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 该条目实体化后的真实原版元件方块状态；非元件返回 {@code null}}
+     * {@return 该条目实体化后的真实原版计划刻元件方块状态；非计划刻元件返回 {@code null}}
      * <p>
      * 保留朝向/延迟/比较模式/锁存/供电，供宿主破坏时的“存活则保留”路径使用。
      * 与 {@link #pseudoState(int)} 的区别：伪状态只用于硬度和工具判定，参数全是默认值。
@@ -296,19 +278,19 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 该元件在瞄准里是否**优先于宿主**（G-(c)，用户口径：宿主任意朝上的面都算元件）}
+     * {@return 该计划刻元件在瞄准里是否**优先于宿主**（G-(c)，用户口径：宿主任意朝上的面都算计划刻元件）}
      * <p>
      * 判据只有两条：
      * <ul>
-     *   <li><b>侦测器</b>：整格命中即算元件（原版侦测器没有覆写 {@code getShape}，轮廓就是整格），
+     *   <li><b>侦测器</b>：整格命中即算计划刻元件（原版侦测器没有覆写 {@code getShape}，轮廓就是整格），
      *       所以它**始终先被瞄准**；</li>
      *   <li><b>中继器/比较器</b>：射线命中宿主形状、且命中面是**朝上的面**（{@code Direction.UP}）
-     *       就算元件；命中的是侧面/底面则算宿主。</li>
+     *       就算计划刻元件；命中的是侧面/底面则算宿主。</li>
      * </ul>
-     * 这与"瞄准宿主任意朝上的面"一致：下半砖/楼梯/台阶上的元件，从上方落到它们露出的
-     * 每一个朝上表面都会选中元件。
+     * 这与"瞄准宿主任意朝上的面"一致：下半砖/楼梯/台阶上的计划刻元件，从上方落到它们露出的
+     * 每一个朝上表面都会选中计划刻元件。
      * <p>
-     * 元件先于固体填充/红石填充判定：三者同格时元件在最外层（渲染也画在宿主表面）。
+     * 计划刻元件先于固体填充/红石填充判定：三者同格时计划刻元件在最外层（渲染也画在宿主表面）。
      */
     public static boolean isTargeted(Player player, Level level, BlockPos pos, BlockState host, int extra) {
         if (!FillingExtra.isScheduledTickComponent(extra)) {
@@ -318,7 +300,7 @@ public final class ScheduledTickComponents {
         net.minecraft.world.phys.Vec3 end = eye.add(player.getLookAngle()
             .scale(org.liquidphase.filling.FillingTargeting.pickRange(player)));
         if (FillingExtra.kind(extra) == FillingExtra.Kind.OBSERVER) {
-            // 整格：原版侦测器的轮廓。只要求射线打在本格（原版过不了 outline 就等于打不到元件）。
+            // 整格：原版侦测器的轮廓。只要求射线打在本格（原版过不了 outline 就等于打不到计划刻元件）。
             net.minecraft.world.phys.BlockHitResult hit = net.minecraft.world.phys.shapes.Shapes.block()
                 .clip(eye, end, pos);
             return hit != null && hit.getType() == net.minecraft.world.phys.BlockHitResult.Type.BLOCK;
@@ -333,7 +315,7 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 客户端是否真的不写元件状态}
+     * {@return 客户端是否真的不写计划刻元件状态}
      * <p>
      * L（CL-1）的口径：{@code onUpdateShape} 的中继器分支只在 {@code !level.isClientSide()} 时
      * 调 {@code refreshLock}；客户端的 {@code locked} 完全由服务端 {@code extra_update} 驱动。
@@ -350,11 +332,11 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * {@return 玩家挖掘这一格元件时用的**伪状态**（G-硬度 (b)）}
+     * {@return 玩家挖掘这一格计划刻元件时用的**伪状态**（G-硬度 (b)）}
      * <p>
-     * 原版三种元件的硬度各自独立：中继器/比较器 {@code instabreak}（{@code strength(0)}），
+     * 原版三种计划刻元件的硬度各自独立：中继器/比较器 {@code instabreak}（{@code strength(0)}），
      * 侦测器 {@code strength(3.0).requiresCorrectToolForDrops()}。挖掘进度按这个伪状态算，
-     * 与"元件贴在哪块宿主上"无关。
+     * 与"计划刻元件贴在哪块宿主上"无关。
      */
     public static BlockState miningPseudoState(int extra) {
         return pseudoState(extra);
@@ -375,7 +357,7 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * 玩家破坏元件：清条目 + 按原版 {@code ServerPlayerGameMode#destroyBlock} 的口径掉落；宿主保留。
+     * 玩家破坏计划刻元件：清条目 + 按原版 {@code ServerPlayerGameMode#destroyBlock} 的口径掉落；宿主保留。
      * <p>
      * 创造模式不掉落；侦测器需要正确工具才掉落（中继器/比较器是 {@code instabreak}，恒可用）。
      * <p>
@@ -430,14 +412,14 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * 元件宿主与红石线的连接规则（对齐原版 {@code RedStoneWireBlock.shouldConnectTo}）：
+     * 计划刻元件宿主与红石线的连接规则（对齐原版 {@code RedStoneWireBlock.shouldConnectTo}）：
      * <ul>
      *   <li>中继器：只有输入面与输出面（轴向两面）连接；</li>
      *   <li>比较器：原版没有专门分支，落到 {@code isSignalSource() && direction != null}
      *       → **任意非空面都连**；</li>
      *   <li>侦测器：只有观察面连接。</li>
      * </ul>
-     * {@code direction} 是"线 → 元件宿主"的方向；是否露出由调用方按 {@code exposed} 另行判定。
+     * {@code direction} 是"线 → 计划刻元件宿主"的方向；是否露出由调用方按 {@code exposed} 另行判定。
      */
     public static boolean connectsOnFace(int extra, Direction direction) {
         return switch (FillingExtra.kind(extra)) {
@@ -453,7 +435,7 @@ public final class ScheduledTickComponents {
     // 计划刻与邻居变化
     // ------------------------------------------------------------------
 
-    /** {@return 该条目是否已经排了计划刻（tick key = 原版元件方块）} */
+    /** {@return 该条目是否已经排了计划刻（tick key = 原版计划刻元件方块）} */
     private static boolean hasScheduledTick(ServerLevel level, BlockPos pos, int extra) {
         Block key = tickKey(extra);
         return key != null && level.getBlockTicks().hasScheduledTick(pos, key);
@@ -623,7 +605,7 @@ public final class ScheduledTickComponents {
      * 原版 {@code DiodeBlock#updateNeighborsInFront} / {@code ObserverBlock#updateNeighborsInFront}：
      * 通知前方一格（{@code neighborChanged}）+ 前方除输入面外的其余 5 个邻居。
      * <p>
-     * 通知来源用原版元件方块（{@link #tickKey}），而不是宿主——依赖
+     * 通知来源用原版计划刻元件方块（{@link #tickKey}），而不是宿主——依赖
      * {@code Block.defaultBlockState().isSignalSource()} 的原版逻辑（例如铁轨朝向）才会与原版一致。
      */
     public static void updateNeighborsInFront(Level level, BlockPos pos, int extra) {
@@ -727,8 +709,8 @@ public final class ScheduledTickComponents {
     /**
      * {@code SignalGetter.getControlInputSignal(pos, direction, diodesOnly)} 的等价物。
      * <p>
-     * 旁路表里的元件/红石填充不是原版方块，{@code isSignalSource()} 为 false，所以这里按
-     * "红石填充 = 红石线、元件 = 二极管信号源"补齐分支；其余完全照原版。
+     * 旁路表里的计划刻元件/红石填充不是原版方块，{@code isSignalSource()} 为 false，所以这里按
+     * "红石填充 = 红石线、计划刻元件 = 二极管信号源"补齐分支；其余完全照原版。
      */
     private static int controlInput(Level level, BlockPos pos, BlockState host, Direction side, boolean diodesOnly) {
         if (host.getBlock() instanceof org.liquidphase.filling.FillingCapable
@@ -810,8 +792,8 @@ public final class ScheduledTickComponents {
     }
 
     /**
-     * 与元件同口径的**粒子**（I 的 PT-2）：只有点亮的中继器会发红石粒子
-     * （原版 {@code RepeaterBlock#animateTick} 是三种元件里唯一的粒子源；比较器/侦测器都没有）。
+     * 与计划刻元件同口径的**粒子**（I 的 PT-2）：只有点亮的中继器会发红石粒子
+     * （原版 {@code RepeaterBlock#animateTick} 是三种计划刻元件里唯一的粒子源；比较器/侦测器都没有）。
      * <p>
      * 调用点在 {@code BlockStateBaseMixin.animateTick} 的 HEAD（客户端），逐帧按概率发；
      * 位置/偏移照抄原版公式，包含 {@code FACING} 与 {@code DELAY} 决定的横向偏移。
@@ -847,17 +829,17 @@ public final class ScheduledTickComponents {
         return kind == FillingExtra.Kind.REPEATER || kind == FillingExtra.Kind.COMPARATOR;
     }
 
-    /** {@return 该格是否有可调档的元件（中继器/比较器）} */
+    /** {@return 该格是否有可调档的计划刻元件（中继器/比较器）} */
     public static boolean canTune(BlockGetter level, BlockPos pos) {
         return tunable(FillingExtras.get(level, pos));
     }
 
     /**
-     * 交互层入口（0.2.5）：右键可调档元件的宿主 → 调一档。
+     * 交互层入口（0.2.5）：右键可调档计划刻元件的宿主 → 调一档。
      * <p>
      * 只在"物品自身没有消费这次点击"时才应该被调用（见
      * {@code ScheduledTickTuningMixin}）：原版里中继器/比较器的 {@code useWithoutItem}
-     * 就是这么被调到的，所以手持方块右键仍然是放置，手持元件仍然是装配。
+     * 就是这么被调到的，所以手持方块右键仍然是放置，手持计划刻元件仍然是装配。
      *
      * @return 是否处理了这次交互（{@code true} = 调用方应返回成功）
      */
@@ -879,7 +861,7 @@ public final class ScheduledTickComponents {
      * 0.2.7：调档本身按原版 {@code setBlock} 走通知（中继器 flags 3、比较器 flags 2）——
      * 由 {@code FillingExtras.set} 的统一出口完成，这里只负责改值和比较器的刷新。
      *
-     * @return 是否真的调了（{@code false} = 该格没有可调元件/玩家不能建造）
+     * @return 是否真的调了（{@code false} = 该格没有可调计划刻元件/玩家不能建造）
      */
     public static boolean cycleSetting(Level level, BlockPos pos, BlockState host, int extra, Player player) {
         if (!tunable(extra) || player == null || !player.getAbilities().mayBuild) {

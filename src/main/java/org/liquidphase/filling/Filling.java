@@ -10,10 +10,10 @@ import net.minecraft.util.StringRepresentable;
  * （{@code getLightEmission()}）、随机刻资格（{@code isRandomlyTicking()}）都拿不到
  * {@code BlockPos}，所以熔岩/冰/霜冰必须留在状态里；固体填充碰撞（整格）与破坏保留同理。
  * <p>
- * 红石填充与元件填充（中继器/比较器/侦测器）**不占状态值**：它们的参数
+ * 红石填充与计划刻元件填充（中继器/比较器/侦测器）**不占状态值**：它们的参数
  * （功率/朝向/延迟/模式/供电/锁存）整条存在旁路表 {@link FillingExtra} 里，
  * 见 {@code docs/plan-c-elements.md}。这使 {@code filling} 的取值域固定为 8 个，
- * 2030 年代的元件扩展不再乘状态数。
+ * 2030 年代的计划刻元件扩展不再乘状态数。
  * <p>
  * 霜冰的渐进裂纹（原版 FrostedIce 的 AGE 0–3）保留为 4 个取值：它是**材质档位**，
  * 走静态 blockstate 覆盖层，不需要旁路表查询。

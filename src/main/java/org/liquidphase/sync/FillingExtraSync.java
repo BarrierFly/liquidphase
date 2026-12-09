@@ -68,7 +68,7 @@ public final class FillingExtraSync {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        // 不用 PlayerLookup.tracking：它只覆盖"玩家已追踪该区块"的情况。放置元件/写红石
+        // 不用 PlayerLookup.tracking：它只覆盖"玩家已追踪该区块"的情况。放置计划刻元件/写红石
         // 可能发生在玩家刚开始追踪、甚至客户端已加载该区块但服务端追踪表尚未更新的窗口里，
         // 那些写入会永久丢失（区块请求发生在加载时，之后不会再问）。单格包很小，
         // 直接发给该维度全部玩家，客户端只写自己有的 level 存储，未加载的格无副作用。

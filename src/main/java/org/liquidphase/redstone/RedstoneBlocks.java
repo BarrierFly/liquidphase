@@ -235,7 +235,7 @@ public final class RedstoneBlocks {
      * 条目本身就是一个被含的填充，水不能同时留在格内。
      * <p>
      * 这条路径发生在"宿主刚被写进线格"之后：那次 {@code setBlock} 已经发过邻居变化与形状更新，
-     * 所以条目写入只发元件/红石填充特有的部分（这里红石填充没有额外通道，功率重算独立成一次写入）。
+     * 所以条目写入只发计划刻元件/红石填充特有的部分（这里红石填充没有额外通道，功率重算独立成一次写入）。
      */
     public static boolean setRedstoneFillingExact(LevelAccessor level, BlockPos pos, BlockState state, int power) {
         if (!FillingHelper.hasFillingProperty(state)) {
@@ -283,7 +283,7 @@ public final class RedstoneBlocks {
     /**
      * 直接挖红石填充（D8）：掉红石粉、填充清空、宿主保留。
      * <p>
-     * 与元件同口径：创造模式不掉落（原版 {@code destroyBlock} 里 {@code preventsBlockDrops()} 直接返回）；
+     * 与计划刻元件同口径：创造模式不掉落（原版 {@code destroyBlock} 里 {@code preventsBlockDrops()} 直接返回）；
      * 红石粉没有"需要正确工具"约束（原版 {@code redstone_wire} 掉落恒可用）。
      */
     public static void mineRedstoneFilling(ServerLevel level, BlockPos pos, BlockState state, Player player) {

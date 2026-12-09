@@ -88,7 +88,7 @@ public final class FillingSelfTest {
             checkShapeAndBlockIdentity(level, base);
             checkSignal(level, base);
             checkInstantUpdate(level, base);
-            // 方案 C 旁路表与元件放置（红石/元件参数不再占状态）
+            // 方案 C 旁路表与计划刻元件放置（红石/计划刻元件参数不再占状态）
             checkExtraStorage();
             checkRedstoneTableReadback(level, base.offset(40, 1, 2));
             checkRedstoneUpdatePower(level, base.offset(40, 1, 4));
@@ -99,7 +99,7 @@ public final class FillingSelfTest {
             checkComponentSignalGating(level, base.offset(24, 1, 6));
             checkObserverInvalidFaces(level, base.offset(24, 1, 14));
             checkComponentTuning(level, base.offset(44, 1, 0));
-            // 0.2.7 元件一致性审计的修复回归（A/B/C/D/E/F/G/J/K/L）
+            // 0.2.7 计划刻元件一致性审计的修复回归（A/B/C/D/E/F/G/J/K/L）
             checkComponentNotifications(level, base.offset(60, 1, 0));
             checkComponentTickChannel(level, base.offset(60, 1, 12));
             checkComponentAbsorptionInherit(level, base.offset(60, 1, 20));
@@ -228,7 +228,7 @@ public final class FillingSelfTest {
             }
             // 每一个拿到 filling 属性的方块都必须有一份被我们改写过的 blockstate：
             // 改写后的那份带一条无条件的 `liquidphase:block/dynamic` part。原版 blockstate
-            // 里不会有这个模型，所以它就是"这个方块含红石/元件填充时画得出东西"的直接证据。
+            // 里不会有这个模型，所以它就是"这个方块含红石/计划刻元件填充时画得出东西"的直接证据。
             //
             // 这是 0.1.12 的根因：`tools/filling-blocks/*.ids` 漏登记时，方块照样能在运行时
             // 拿到 filling 属性、照样能被写入旁路条目，但客户端仍用原版 blockstate，
@@ -381,7 +381,7 @@ public final class FillingSelfTest {
     }
 
     // ------------------------------------------------------------------
-    // 方案 C 旁路表与元件放置
+    // 方案 C 旁路表与计划刻元件放置
     // ------------------------------------------------------------------
 
     /** 旁路表本身（不依赖关卡）：put/get/remove/chunkCount/entries/clear。 */
@@ -476,7 +476,7 @@ public final class FillingSelfTest {
         }
     }
 
-    /** 0.2.8 方案 A 的吸收回归；只使用公开的填充/元件 API，不依赖已删除的捕获 API。 */
+    /** 0.2.8 方案 A 的吸收回归；只使用公开的填充/计划刻元件 API，不依赖已删除的捕获 API。 */
     private static void checkAbsorptionRework(ServerLevel level, BlockPos base) {
         liquidphase$reworkCase(level, base, "T1 comparator output inherited before notification", () -> {
             BlockPos pos = base;
@@ -982,7 +982,7 @@ public final class FillingSelfTest {
         }
     }
 
-    /** 自检用：推进关卡时间，让元件 tick 里 scheduleTick 的延迟相对新的时刻计算。 */
+    /** 自检用：推进关卡时间，让计划刻元件的 tick 里 scheduleTick 的延迟相对新的时刻计算。 */
     private static void liquidphase$advanceGameTime(ServerLevel level, long deltaTicks) {
         if (level.getLevelData() instanceof net.minecraft.world.level.storage.ServerLevelData data) {
             data.setGameTime(level.getGameTime() + deltaTicks);
@@ -992,7 +992,7 @@ public final class FillingSelfTest {
     /**
      * 自检用：直接执行真实的 {@code ServerLevel.tickBlock}（六个版本都是私有
      * {@code (BlockPos, Block)}）。不能自己写"取状态 → state.tick"——那会绕过
-     * {@code ServerLevelTickBlockMixin}，元件永远不 tick（{@code ScheduledTickTimingTest} 踩过）。
+     * {@code ServerLevelTickBlockMixin}，计划刻元件永远不 tick（{@code ScheduledTickTimingTest} 踩过）。
      * <p>
      * 这里不走 {@code LevelTicks.tick}：自检点在 SERVER_STARTED，该区块未必是
      * entity-ticking，`LevelTicks` 的 tickCheck 会跳过队列；计划刻存在性与 tick key
@@ -1010,7 +1010,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * 持久化往返：写一条元件条目 → {@code FillingPersistence.save} → 清掉 → {@code load} →
+     * 持久化往返：写一条计划刻元件条目 → {@code FillingPersistence.save} → 清掉 → {@code load} →
      * 逐字段读回。走真实的 NBT 文件（{@code world/data/liquidphase_<dim>.dat}）。
      * <p>
      * 放在自检最后：{@code load} 会清空整张表（测试场地本应已清干净）。
@@ -1067,7 +1067,7 @@ public final class FillingSelfTest {
     /** 关卡级读写入口：{@code FillingExtras.set} → {@code get} 原样读回，EMPTY 即删除。 */
     private static void checkRedstoneTableReadback(ServerLevel level, BlockPos pos) {
         level.setBlock(pos, Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
-        // 用元件条目做读回：红石条目在写入后会立刻按邻居重算（原版 onPlace 口径），
+        // 用计划刻元件条目做读回：红石条目在写入后会立刻按邻居重算（原版 onPlace 口径），
         // 初值 9 不会保持；这里要验的是"表读写"，不是重算。
         int scheduledTick = FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true);
         FillingExtras.set(level, pos, scheduledTick);
@@ -1104,31 +1104,32 @@ public final class FillingSelfTest {
         level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
     }
 
-    /** 元件放置前提：全整格宿主没有空腔 → 拒绝；半砖有空腔 → 接受并写入元件条目。 */
+    /** 计划刻元件放置前提：整格宿主与半砖都接受（不再要求顶面空腔），并写入计划刻元件条目。 */
     private static void checkComponentPlacement(ServerLevel level, BlockPos base) {
         BlockPos fullPos = base.offset(40, 1, 6);
         level.setBlock(fullPos, Blocks.OAK_LEAVES.defaultBlockState(), Block.UPDATE_ALL);
         BlockState fullHost = level.getBlockState(fullPos);
-        assertTrue("component placement: a full-cube host has no cavity",
-            !ScheduledTickComponents.hasCavity(level, fullPos, fullHost)
-                && !ScheduledTickComponents.place(level, fullPos, fullHost, FillingExtra.Kind.REPEATER,
+        assertTrue("component placement: a full-cube host accepts the component",
+            ScheduledTickComponents.canAcceptComponent(level, fullPos, fullHost)
+                && ScheduledTickComponents.place(level, fullPos, fullHost, FillingExtra.Kind.REPEATER,
                     Direction.NORTH));
-        assertTrue("component placement: the rejected full-cube host stays clean",
-            FillingExtras.get(level, fullPos) == FillingExtra.EMPTY);
+        assertTrue("component placement: the full-cube host keeps the component entry",
+            FillingExtra.kind(FillingExtras.get(level, fullPos)) == FillingExtra.Kind.REPEATER);
+        FillingExtras.set(level, fullPos, FillingExtra.EMPTY);
         level.setBlock(fullPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
 
         BlockPos slabPos = base.offset(40, 1, 8);
         level.setBlock(slabPos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
         BlockState slab = level.getBlockState(slabPos);
-        assertTrue("component placement: a half slab has a cavity",
-            ScheduledTickComponents.hasCavity(level, slabPos, slab));
+        assertTrue("component placement: a half slab accepts the component",
+            ScheduledTickComponents.canAcceptComponent(level, slabPos, slab));
         assertTrue("component placement: repeater writes the component entry",
             ScheduledTickComponents.place(level, slabPos, slab, FillingExtra.Kind.REPEATER, Direction.EAST)
                 && ScheduledTickComponents.hasComponent(level, slabPos)
                 && FillingExtra.kind(FillingExtras.get(level, slabPos)) == FillingExtra.Kind.REPEATER
                 && FillingExtra.facing(FillingExtras.get(level, slabPos)) == Direction.EAST);
-        assertTrue("component placement: an occupied cell no longer offers a cavity",
-            !ScheduledTickComponents.hasCavity(level, slabPos, slab));
+        assertTrue("component placement: an occupied cell no longer accepts a component",
+            !ScheduledTickComponents.canAcceptComponent(level, slabPos, slab));
         assertTrue("component item mapping round-trips",
             ScheduledTickComponents.kindOfItem(ScheduledTickComponents.itemFor(FillingExtra.Kind.OBSERVER))
                 == FillingExtra.Kind.OBSERVER);
@@ -1157,10 +1158,10 @@ public final class FillingSelfTest {
                 && !org.liquidphase.fluid.FillingFluids.isWater(level.getFluidState(pos)));
         FillingExtras.set(level, pos, FillingExtra.EMPTY);
 
-        // 含熔岩宿主贴元件（元件门控与红石填充共用 canAcceptExtra）：熔岩填充清回 none。
+        // 含熔岩宿主贴计划刻元件（计划刻元件门控与红石填充共用 canAcceptExtra）：熔岩填充清回 none。
         level.setBlock(pos, FillingHelper.withFilling(Blocks.OAK_STAIRS.defaultBlockState(), Filling.LAVA), Block.UPDATE_ALL);
         assertTrue("component accepts a lava-filled host via the shared gate",
-            ScheduledTickComponents.hasCavity(level, pos, level.getBlockState(pos))
+            ScheduledTickComponents.canAcceptComponent(level, pos, level.getBlockState(pos))
                 && ScheduledTickComponents.place(level, pos, level.getBlockState(pos),
                     FillingExtra.Kind.OBSERVER, Direction.NORTH));
         BlockState afterLava = level.getBlockState(pos);
@@ -1170,13 +1171,13 @@ public final class FillingSelfTest {
                 && !afterLava.getValue(BlockStateProperties.WATERLOGGED));
         FillingExtras.set(level, pos, FillingExtra.EMPTY);
 
-        // 冰填充宿主仍拒绝覆盖（用户口径"其余填充不允许覆盖"）：红石与元件都不放行、不改动。
+        // 冰填充宿主仍拒绝覆盖（用户口径"其余填充不允许覆盖"）：红石与计划刻元件都不放行、不改动。
         level.setBlock(pos, FillingHelper.withFilling(Blocks.OAK_STAIRS.defaultBlockState(), Filling.ICE), Block.UPDATE_ALL);
         BlockState iceHost = level.getBlockState(pos);
         assertTrue("ice-filled host still refuses dust (canAcceptExtra)",
             !FillingHelper.canAcceptExtra(level, pos, iceHost));
-        assertTrue("ice-filled host still refuses scheduled-tick components (hasCavity uses the shared gate)",
-            !ScheduledTickComponents.hasCavity(level, pos, iceHost)
+        assertTrue("ice-filled host still refuses scheduled-tick components (canAcceptComponent uses the shared gate)",
+            !ScheduledTickComponents.canAcceptComponent(level, pos, iceHost)
                 && !ScheduledTickComponents.place(level, pos, iceHost, FillingExtra.Kind.REPEATER, Direction.NORTH));
         assertTrue("refused writes leave the ice filling untouched",
             FillingHelper.getFilling(level.getBlockState(pos)) == Filling.ICE
@@ -1199,7 +1200,7 @@ public final class FillingSelfTest {
      *   <li>{@link FillingAbsorption#cellOf} 对每种填充都答得出来，且种类正确；</li>
      *   <li>四条路径（交互层 placeBlock、改写层 setBlock、下落方块、接受层 canBeReplaced）
      *       都用同一个判定——任选两种填充，四条路径的支持情况必须一致；</li>
-     *   <li>元件装配<b>不要求有玩家</b>：{@code getPlayer() == null} 时和材料吸收一样生效。</li>
+     *   <li>计划刻元件装配<b>不要求有玩家</b>：{@code getPlayer() == null} 时和材料吸收一样生效。</li>
      * </ol>
      */
     private static void checkAssemblyPathConsistency(ServerLevel level, BlockPos base) {
@@ -1234,7 +1235,7 @@ public final class FillingSelfTest {
         assertTrue("a plain block is not a filling-material cell",
             FillingAbsorption.cellOf(Blocks.STONE.defaultBlockState()) == null);
 
-        // (2) 四条路径对"材料填充"与"元件"的支持情况一致（用同一台半砖宿主逐个走）。
+        // (2) 四条路径对"材料填充"与"计划刻元件"的支持情况一致（用同一台半砖宿主逐个走）。
         BlockPos hostPos = base.offset(52, 1, 4);
         level.setBlock(hostPos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         java.util.Map<String, Boolean> byPath = new java.util.LinkedHashMap<>();
@@ -1260,7 +1261,7 @@ public final class FillingSelfTest {
             boolean place = byPath.get(kindName + ":place");
             boolean setBlock = byPath.get(kindName + ":setBlock");
             // 材料物品走 BlockItemMixin 的右键 fillWithFilling，不经过 placeBlock；
-            // 这里仅比较真正会写入方块的元件/红石路径。
+            // 这里仅比较真正会写入方块的计划刻元件/红石路径。
             if (kindName.equals("ice") ? !setBlock : place != setBlock) {
                 broken.add(kindName + "(place=" + place + ",setBlock=" + setBlock + ")");
             }
@@ -1269,7 +1270,7 @@ public final class FillingSelfTest {
             + byPath + ")", broken.isEmpty());
         liquidphase$resetCell(level, hostPos);
 
-        // (3) 元件装配不依赖玩家：null-player 的放置上下文同样写出元件条目。
+        // (3) 计划刻元件装配不依赖玩家：null-player 的放置上下文同样写出计划刻元件条目。
         BlockPos nullPlayerPos = base.offset(52, 1, 6);
         level.setBlock(nullPlayerPos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(nullPlayerPos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
@@ -1284,8 +1285,8 @@ public final class FillingSelfTest {
         liquidphase$resetCell(level, nullPlayerPos);
         level.setBlock(nullPlayerPos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
 
-        // (4) 落点手势：点**旁边**的方块让元件"落进"宿主格，与材料吸收同构
-        //     （0.2.6 前元件只认命中格，材料能做的这个手势元件做不到）。
+        // (4) 落点手势：点**旁边**的方块让计划刻元件"落进"宿主格，与材料吸收同构
+        //     （0.2.6 前计划刻元件只认命中格，材料能做的这个手势计划刻元件做不到）。
         BlockPos gestureHost = base.offset(52, 1, 8);
         BlockPos gestureNeighbour = gestureHost.east();
         for (int i = 0; i < 3; i++) {
@@ -1355,8 +1356,8 @@ public final class FillingSelfTest {
     // ------------------------------------------------------------------
 
     /**
-     * 元件装配的**真实玩家点击**路径（0.2.3）：普通右键（不潜行）半砖/含水半砖/含熔岩半砖
-     * 都要能贴元件，且写入时水/熔岩填充被清掉；**潜行右键回归原版**（真元件方块放在上面一格）。
+     * 计划刻元件装配的**真实玩家点击**路径（0.2.3）：普通右键（不潜行）半砖/含水半砖/含熔岩半砖
+     * 都要能贴计划刻元件，且写入时水/熔岩填充被清掉；**潜行右键回归原版**（真计划刻元件方块放在上面一格）。
      * <p>
      * 与 {@link #checkComponentPlacement} 的区别：那个直接调 {@code ScheduledTickComponents.place}，
      * 绕过了玩家交互层；这里走 {@code ServerPlayerGameMode.useItemOn}——
@@ -1429,8 +1430,8 @@ public final class FillingSelfTest {
     }
 
     /**
-     * 真实元件方块作为"填充材料格"的三条通用路径（0.2.3）：
-     * 宿主放进元件格、setBlock 写进宿主格、下落宿主落进元件格，都要吸收成元件填充并继承参数。
+     * 真实计划刻元件方块作为"填充材料格"的三条通用路径（0.2.3）：
+     * 宿主放进计划刻元件格、setBlock 写进宿主格、下落宿主落进计划刻元件格，都要吸收成计划刻元件填充并继承参数。
      */
     private static void checkComponentBlockAbsorption(ServerLevel level, BlockPos base) {
         BlockState repeater = Blocks.REPEATER.defaultBlockState()
@@ -1443,7 +1444,7 @@ public final class FillingSelfTest {
             .setValue(net.minecraft.world.level.block.ComparatorBlock.MODE,
                 net.minecraft.world.level.block.state.properties.ComparatorMode.SUBTRACT);
 
-        // 宿主放进元件所在格（BlockItem.place + 捕获）
+        // 宿主放进计划刻元件所在格（BlockItem.place + 捕获）
         BlockPos intoPos = base.offset(54, 1, 0);
         level.setBlock(intoPos, repeater, Block.UPDATE_ALL);
         BlockState placed = liquidphase$placeBlockInto(level, Blocks.OAK_STAIRS, intoPos, Direction.UP);
@@ -1459,7 +1460,7 @@ public final class FillingSelfTest {
         FillingExtras.set(level, intoPos, FillingExtra.EMPTY);
         level.setBlock(intoPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
 
-        // setBlock 把元件方块写进宿主格（改写层）
+        // setBlock 把计划刻元件方块写进宿主格（改写层）
         BlockPos rewritePos = base.offset(54, 1, 2);
         level.setBlock(rewritePos, Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
         FillingExtras.set(level, rewritePos, FillingExtra.EMPTY);
@@ -1476,7 +1477,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * 元件 I/O 的"宿主相应面露出"门控（0.2.4）：下半楼梯朝北时南脸被高半格完全盖住、
+     * 计划刻元件 I/O 的"宿主相应面露出"门控（0.2.4）：下半楼梯朝北时南脸被高半格完全盖住、
      * 北脸露出。输入/输出/观察面/侧向（比较器 alternate、中继器锁存）都按此判定。
      */
     private static void checkComponentSignalGating(ServerLevel level, BlockPos origin) {
@@ -1582,7 +1583,7 @@ public final class FillingSelfTest {
         assertTrue("component gating: comparator reads the alternate signal on an exposed side",
             ScheduledTickComponents.comparatorOutputForTest(level, comparator, stair, comparatorExtra) == 0);
 
-        // 5) 中继器锁存：侧向元件在覆盖面不锁定，在露出面锁定。
+        // 5) 中继器锁存：侧向计划刻元件在覆盖面不锁定，在露出面锁定。
         BlockPos lock = pos.offset(12, 0, 0);
         level.setBlockAndUpdate(lock, stair);
         assertTrue("component gating: repeater for the lock test is placed",
@@ -1673,7 +1674,7 @@ public final class FillingSelfTest {
             ScheduledTickRenderSupport.observerPortInvalid(stair, upExtra));
 
         // 4) 宿主形状变化：整格方块两面都是完整整面 → 两面都变成"无效"。
-        //    这里直接喂条目（整格方块放不上元件，hasCavity 会拒），断言的是纯判定函数。
+        //    这里直接喂条目（不经过装配前置判定），断言的是纯判定函数。
         BlockState full = Blocks.SMOOTH_STONE.defaultBlockState();
         int upEntry = FillingExtra.scheduledTickComponent(
             FillingExtra.Kind.OBSERVER, Direction.UP, 0, false, false);
@@ -1696,7 +1697,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * 右键调档（0.2.5）：中继器延迟循环、比较器模式切换，并各自校验"无元件/不能建造时不动作"。
+     * 右键调档（0.2.5）：中继器延迟循环、比较器模式切换，并各自校验"无计划刻元件/不能建造时不动作"。
      */
     private static void checkComponentTuning(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
@@ -1785,7 +1786,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * 充水冲落（0.2.5）：可冲落的条目（红石填充/元件）在充水时被冲掉并让位给水；
+     * 充水冲落（0.2.5）：可冲落的条目（红石填充/计划刻元件）在充水时被冲掉并让位给水；
      * 只读判定 {@link FillingHelper#canBeWashedOut} 与动作 {@link FillingHelper#washOut} 一致。
      */
     private static void checkWashOut(ServerLevel level, BlockPos origin) {
@@ -1800,7 +1801,7 @@ public final class FillingSelfTest {
         assertTrue("redstone entry is gone after washing",
             FillingExtra.isEmpty(FillingExtras.get(level, redstonePos)));
 
-        // 元件（中继器）
+        // 计划刻元件（中继器）
         BlockPos componentPos = origin.offset(1, 0, 0);
         level.setBlockAndUpdate(componentPos, slab);
         ScheduledTickComponents.place(level, componentPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
@@ -1826,7 +1827,7 @@ public final class FillingSelfTest {
         }
     }
 
-    /** 元件子模型/贴图的产物断言：只含要求的部位，且侦测器没有整面。 */
+    /** 计划刻元件子模型/贴图的产物断言：只含要求的部位，且侦测器没有整面。 */
     private static void checkComponentAssets() {        String repeater = liquidphase$resource(
             "/assets/liquidphase/models/block/scheduled_tick_repeater_1tick_on.json");
         assertTrue("component repeater model exists", repeater != null);
@@ -2693,7 +2694,7 @@ public final class FillingSelfTest {
 
     private static void checkRedstoneRenderParts() {
         // 全量：**每一个**被我们改写过的 blockstate 都必须同时满足
-        //   (a) 带一条无条件的 `liquidphase:block/dynamic` part（方案 C：红石/元件几何
+        //   (a) 带一条无条件的 `liquidphase:block/dynamic` part（方案 C：红石/计划刻元件几何
         //       由带坐标的动态模型按旁路表发射，不再按 filling 取值一档一档写 part）；
         //   (b) 宿主 part 不带 filling 条件（否则红石填充下宿主消失）。
         // 只抽查 oak_stairs/oak_leaves/glass_pane 曾经放过了整批漏登记的方块（0.1.12 的根因）。
@@ -2870,7 +2871,7 @@ public final class FillingSelfTest {
         String hostName = "barrier";
         //?}
         BlockState filledHost = FillingHelper.withFilling(invisibleHost.defaultBlockState(), Filling.ICE);
-        // 方案 C：状态里看不出有没有红石/元件，所以**所有**宿主状态一律按 MODEL 渲染
+        // 方案 C：状态里看不出有没有红石/计划刻元件，所以**所有**宿主状态一律按 MODEL 渲染
         // （否则 barrier/告示牌这类隐形宿主上的红石外壳永远不被请求）。这些宿主自己的
         // blockstate 模型只有 particle 贴图、没有 elements，不会凭空多出几何。
         assertTrue(hostName + " is a filling host", FillingHelper.hasFillingProperty(invisibleHost.defaultBlockState()));
@@ -2939,7 +2940,7 @@ public final class FillingSelfTest {
     /**
      * {@return 该 blockstate 是否带一条**无条件**的 {@code liquidphase:block/dynamic} part}
      * <p>
-     * 方案 C：红石外壳/元件几何由动态模型按坐标查旁路表发射。blockstate 里只追加一条
+     * 方案 C：红石外壳/计划刻元件几何由动态模型按坐标查旁路表发射。blockstate 里只追加一条
      * 不带 {@code when} 的 part，所有材料填充与无填充状态都会触发它；动态模型自己决定画不画。
      * 这里用 JSON 解析而不是字符串匹配：要确认 part 真的没有条件（带条件时只有部分状态会画）。
      */
@@ -3194,13 +3195,13 @@ public final class FillingSelfTest {
     }
 
     /**
-     * 原位保留统一走“实体化后能否存活”：红石线/元件失去支撑时掉落，支撑还在时留下真实方块；
+     * 原位保留统一走“实体化后能否存活”：红石线/计划刻元件失去支撑时掉落，支撑还在时留下真实方块；
      * 材料填充（冰等）仍按原来的破坏保留。
      */
     private static void checkRetentionSurvival(ServerLevel level, BlockPos base) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
 
-        // (1) 有支撑：元件宿主被破坏 → 原格留下真实中继器，参数保留。
+        // (1) 有支撑：计划刻元件宿主被破坏 → 原格留下真实中继器，参数保留。
         BlockPos supported = base.offset(28, 1, 34);
         level.setBlockAndUpdate(supported.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(supported, slab);
@@ -3215,7 +3216,7 @@ public final class FillingSelfTest {
                     == FillingExtra.delay(repeaterExtra) + 1);
         level.setBlockAndUpdate(supported, Blocks.AIR.defaultBlockState());
 
-        // (2) 无支撑：元件宿主被破坏 → 不强行留元件，原格空气、条目清空。
+        // (2) 无支撑：计划刻元件宿主被破坏 → 不强行留计划刻元件，原格空气、条目清空。
         BlockPos unsupported = base.offset(28, 2, 34);
         level.setBlockAndUpdate(unsupported.below(), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(unsupported, slab);
@@ -3778,7 +3779,7 @@ public final class FillingSelfTest {
             clearFluidTicks(level, pos);
 
             // 水作为写入材料：材料填充互斥不变——只有空宿主接受水，含材料填充的宿主拒绝（0.1.17 决策）。
-            // 0.2.5 起**可冲落的条目**（红石填充/元件）是例外：水会先冲掉条目（弹出物品），
+            // 0.2.5 起**可冲落的条目**（红石填充/计划刻元件）是例外：水会先冲掉条目（弹出物品），
             // 然后正常含水，对齐原版"水冲掉红石粉/红石火把"。
             liquidphase$setCurrent(level, pos, currentState, currentName);
             boolean washableEntry = FillingExtra.isWashable(FillingExtras.get(level, pos));
@@ -4076,14 +4077,14 @@ public final class FillingSelfTest {
     }
 
     // ------------------------------------------------------------------
-    // 0.2.7 元件一致性（A/B/C/D/E/F/G/J/K/L）
+    // 0.2.7 计划刻元件一致性（A/B/C/D/E/F/G/J/K/L）
     // ------------------------------------------------------------------
 
     /**
      * A：旁路表写入后的三条通道与原版 {@code Level.setBlock} 一致。
      * <ul>
      *   <li>A1 反向桥接：容器内容变化 → 相邻比较器填充收到 2 tick 重排；</li>
-     *   <li>A2 观察者能观测"只写表"的变化（红石填充功率、元件填充 powered）；</li>
+     *   <li>A2 观察者能观测"只写表"的变化（红石填充功率、计划刻元件填充 powered）；</li>
      *   <li>A3 并排放置立即重算 locked；</li>
      *   <li>A4 装配/拆除后红石线连接态刷新。</li>
      * </ul>
@@ -4189,7 +4190,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * B：元件计划刻使用原版元件方块当 tick key，与宿主槽位分离。
+     * B：计划刻元件的计划刻使用原版计划刻元件方块当 tick key，与宿主槽位分离。
      */
     private static void checkComponentTickChannel(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
@@ -4228,7 +4229,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * C：吸收真实元件方块 → 原样继承（含比较器 OutputSignal），不补初始结算。
+     * C：吸收真实计划刻元件方块 → 原样继承（含比较器 OutputSignal），不补初始结算。
      */
     private static void checkComponentAbsorptionInherit(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
@@ -4270,7 +4271,7 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
 
         // 中继器：先放真实中继器，再让宿主写进同一格触发吸收。
-        // 不能先放宿主：那会走"元素装配"路径，而不是真实元件方块被吸收。
+        // 不能先放宿主：那会走"计划刻元件装配"路径，而不是真实计划刻元件方块被吸收。
         BlockPos repeaterPos = origin.offset(2, 0, 0);
         level.setBlockAndUpdate(repeaterPos.below(), Blocks.STONE.defaultBlockState());
         FillingExtras.set(level, repeaterPos, FillingExtra.EMPTY, FillingExtras.Notify.NONE);
@@ -4404,7 +4405,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * E：比较器任意面连接；红石填充向上爬（元件不爬）。
+     * E：比较器任意面连接；红石填充向上爬（计划刻元件不爬）。
      */
     private static void checkComponentWireConnections(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
@@ -4443,7 +4444,7 @@ public final class FillingSelfTest {
                 wire.getValue(BlockStateProperties.EAST_REDSTONE)
                     == net.minecraft.world.level.block.state.properties.RedstoneSide.UP);
         }
-        // 反向：元件不参与向上爬（原版对三种元件恒 false）。
+        // 反向：计划刻元件不参与向上爬（原版对三种计划刻元件恒 false）。
         FillingExtras.set(level, diagonal, FillingExtra.EMPTY);
         level.setBlockAndUpdate(diagonal, Blocks.OAK_STAIRS.defaultBlockState()
             .setValue(BlockStateProperties.HALF, net.minecraft.world.level.block.state.properties.Half.BOTTOM));
@@ -4462,7 +4463,7 @@ public final class FillingSelfTest {
     }
 
     /**
-     * J：元件的掉落口径（0.2.7，J-1）。
+     * J：计划刻元件的掉落口径（0.2.7，J-1）。
      * <p>
      * 走"方块被另一个方块直接替换"路径（非活塞、非破坏列表）。物品实体在 SERVER_STARTED
      * 时刻还没被实体管理器索引，所以这里直接对**掉落函数的输出**做断言，再断言条目被清掉

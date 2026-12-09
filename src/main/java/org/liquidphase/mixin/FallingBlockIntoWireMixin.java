@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /**
  * 下落方块落位（{@code FallingBlockEntity.tick()}）落进"填充材料格"的放行判定（吸收见改写层）。
  * 填充材料格口径是 {@link FillingAbsorption#cellOf} 一份判定（冰/霜冰/黑曜石、红石线、
- * 真实元件方块、熔岩源全在内）。
+ * 真实计划刻元件方块、熔岩源全在内）。
  * <p>
  * <b>这条路径为什么单独处理</b>：下落方块落位<b>完全不经过</b> {@code BlockItem.place}，
  * 而是自己算一次
