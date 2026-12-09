@@ -42,12 +42,12 @@ FLUID_CLASSES = [
 FLUID_TAGS = [
     'data/liquidphase/tags/fluid/fillings.json',
     'data/liquidphase/tags/fluid/material_fillings.json',
-    'data/liquidphase/tags/fluid/element_fillings.json',
+    'data/liquidphase/tags/fluid/scheduled_tick_fillings.json',
     'data/liquidphase/tags/fluid/washable.json',
     'data/liquidphase/tags/fluid/pickable.json',
     'data/liquidphase/tags/fluids/fillings.json',
     'data/liquidphase/tags/fluids/material_fillings.json',
-    'data/liquidphase/tags/fluids/element_fillings.json',
+    'data/liquidphase/tags/fluids/scheduled_tick_fillings.json',
     'data/liquidphase/tags/fluids/washable.json',
     'data/liquidphase/tags/fluids/pickable.json',
 ]
@@ -166,7 +166,7 @@ for ver, jar in jars():
                                and 'org/liquidphase/filling/AbsorptionWrite.class' in names)
             # 0.2.6：单一判定源 + 无玩家/落点格子装配必须在包里。
             has_unified_cell = (b'FillingAbsorption' in block_item
-                                and b'liquidphase$assembleElement' in block_item)
+                                and b'liquidphase$assembleComponent' in block_item)
             has_piston_hooks = (b'liquidphase$markDestroyListSetBlock' in piston_base
                                 or b'liquidphase$destroyListAffect' in piston_base)
             has_piston_strip = b'liquidphase$stripCarriedFilling' in piston_base
@@ -179,7 +179,7 @@ for ver, jar in jars():
                                or b'liquidphase$captureCellFilling' in block_item)
             # 0.2.6：单一判定源 + 无玩家/落点格子装配必须在包里。
             has_unified_cell = (b'FillingAbsorption' in block_item
-                                and b'liquidphase$assembleElement' in block_item)
+                                and b'liquidphase$assembleComponent' in block_item)
             has_piston_hooks = (b'liquidphase$markDestroyListSetBlock' in piston_base
                                 or b'liquidphase$destroyListAffect' in piston_base)
             has_piston_strip = b'liquidphase$stripCarriedFilling' in piston_base
@@ -239,59 +239,59 @@ for ver, jar in jars():
         # 元件子模型/贴图：33 个模型 + 7 份裁切贴图；中继器/比较器无底板，
         # 未锁定中继器无锁存条、锁定中继器带原版基岩锁存条（固定杆 + 锁条）；
         # 侦测器只有五官/输出口两块双面平面（朝外 + 朝内两个面）。
-        element_gaps = []
-        element_models = (
-            ['element_repeater_%dtick%s%s' % (d, on, lock)
+        component_gaps = []
+        component_models = (
+            ['scheduled_tick_repeater_%dtick%s%s' % (d, on, lock)
              for d in range(1, 5) for on in ('', '_on') for lock in ('', '_locked')]
-            + ['element_comparator' + on + sub for on in ('', '_on') for sub in ('', '_subtract')]
-            + ['element_observer' + face + on
+            + ['scheduled_tick_comparator' + on + sub for on in ('', '_on') for sub in ('', '_subtract')]
+            + ['scheduled_tick_observer' + face + on
                for face in ('', '_south', '_east', '_west', '_up', '_down')
                for on in ('', '_on')]
             + ['dynamic']
         )
-        for model in element_models:
+        for model in component_models:
             if 'assets/liquidphase/models/block/%s.json' % model not in names:
-                element_gaps.append(model + ' (missing)')
-        element_textures = ['element_repeater_bar', 'element_repeater_bar_on',
-                            'element_comparator_bar', 'element_comparator_bar_on',
-                            'element_observer_front', 'element_observer_port',
-                            'element_observer_port_on']
-        for texture in element_textures:
+                component_gaps.append(model + ' (missing)')
+        component_textures = ['scheduled_tick_repeater_bar', 'scheduled_tick_repeater_bar_on',
+                            'scheduled_tick_comparator_bar', 'scheduled_tick_comparator_bar_on',
+                            'scheduled_tick_observer_front', 'scheduled_tick_observer_port',
+                            'scheduled_tick_observer_port_on']
+        for texture in component_textures:
             if 'assets/liquidphase/textures/block/%s.png' % texture not in names:
-                element_gaps.append(texture + ' (missing)')
-        for model in ('element_repeater_1tick_on', 'element_comparator_on_subtract'):
+                component_gaps.append(texture + ' (missing)')
+        for model in ('scheduled_tick_repeater_1tick_on', 'scheduled_tick_comparator_on_subtract'):
             path = 'assets/liquidphase/models/block/%s.json' % model
             if path in names:
                 data = z.read(path)
                 if any(marker in data for marker in
                        (b'smooth_stone', b'#slab', b'#lock', b'bedrock', b'"cullface"')):
-                    element_gaps.append(model + ' still has base/lock/cullface')
-                if b'element_repeater_bar' not in data and b'element_comparator_bar' not in data:
-                    element_gaps.append(model + ' misses the red bar')
+                    component_gaps.append(model + ' still has base/lock/cullface')
+                if b'scheduled_tick_repeater_bar' not in data and b'scheduled_tick_comparator_bar' not in data:
+                    component_gaps.append(model + ' misses the red bar')
         # 锁定中继器还原原版锁形：必须带基岩锁存条 + 固定杆，且仍无底板/剔除面。
-        for model in ('element_repeater_1tick_locked', 'element_repeater_1tick_on_locked'):
+        for model in ('scheduled_tick_repeater_1tick_locked', 'scheduled_tick_repeater_1tick_on_locked'):
             path = 'assets/liquidphase/models/block/%s.json' % model
             if path in names:
                 data = z.read(path)
                 if any(marker in data for marker in (b'smooth_stone', b'#slab', b'"cullface"')):
-                    element_gaps.append(model + ' still has base/cullface')
+                    component_gaps.append(model + ' still has base/cullface')
                 if b'#lock' not in data or b'bedrock' not in data:
-                    element_gaps.append(model + ' misses the vanilla bedrock lock bar')
+                    component_gaps.append(model + ' misses the vanilla bedrock lock bar')
                 if b'#lit' not in data and b'#unlit' not in data:
-                    element_gaps.append(model + ' misses the fixed torch')
-                if b'element_repeater_bar' not in data:
-                    element_gaps.append(model + ' misses the red bar')
+                    component_gaps.append(model + ' misses the fixed torch')
+                if b'scheduled_tick_repeater_bar' not in data:
+                    component_gaps.append(model + ' misses the red bar')
         for face, opposite in (('', 'south'), ('_south', 'north'), ('_east', 'west'),
                                ('_west', 'east'), ('_up', 'down'), ('_down', 'up')):
             for on in ('', '_on'):
-                model = 'element_observer' + face + on
+                model = 'scheduled_tick_observer' + face + on
                 path = 'assets/liquidphase/models/block/%s.json' % model
                 if path not in names:
                     continue
                 data = json.loads(z.read(path))
                 elements = data.get('elements') or []
                 if len(elements) != 2:
-                    element_gaps.append(model + ' must have two planes')
+                    component_gaps.append(model + ' must have two planes')
                     continue
                 front = 'north' if face == '' else face[1:]
                 expected = [front, opposite]
@@ -299,9 +299,9 @@ for ver, jar in jars():
                                'west': 'east', 'up': 'down', 'down': 'up'}
                 if any(set(element.get('faces') or {}) != {expected_face, opposite_of[expected_face]}
                        for element, expected_face in zip(elements, expected)):
-                    element_gaps.append(model + ' planes must be double-sided facing the right way')
+                    component_gaps.append(model + ' planes must be double-sided facing the right way')
                 if b'observer_side' in z.read(path) or b'observer_top' in z.read(path):
-                    element_gaps.append(model + ' renders a side/top texture')
+                    component_gaps.append(model + ' renders a side/top texture')
 
         # 渲染层 mixin 配置必须在 fabric.mod.json 里接线（仅 1.19.4–1.21.11）。
         mod = json.loads(z.read('fabric.mod.json'))
@@ -369,16 +369,16 @@ for ver, jar in jars():
                    and removed_wire_use and removed_wire_ctx
                    and not missing_markers and not missing_dynamic and not missing_blockstates
                    and not missing_fluids and not missing_tags
-                   and not cullface_models and not shell_gaps and not element_gaps
+                   and not cullface_models and not shell_gaps and not component_gaps
                    and always_true == 0)
         ok = ok and line_ok
         print('%-8s ver=%-8s blockstates=%-5d bad_conds=%-3d always_true=%-4d replace_mixin=%s '
-              'filling_write=%s unified_cell=%s piston=%s/%s render_sync=%s cullface=%s shell=%s elements=%s '
+              'filling_write=%s unified_cell=%s piston=%s/%s render_sync=%s cullface=%s shell=%s components=%s '
               'missing_dynamic=%s unrendered_ids=%s fluids=%s tags=%s -> %s'
               % (ver, mod['version'], len(blockstates), bad, always_true, has_replace_mixin,
                  has_filling_write, has_unified_cell, has_piston_hooks, has_piston_strip,
                  'ok' if not missing_markers else missing_markers,
-                 cullface_models or 'none', shell_gaps or 'ok', element_gaps or 'ok',
+                 cullface_models or 'none', shell_gaps or 'ok', component_gaps or 'ok',
                  missing_dynamic or 'none', missing_blockstates or 'none',
                   missing_fluids or 'ok', missing_tags or 'ok',
                  'OK' if line_ok else 'BROKEN'))

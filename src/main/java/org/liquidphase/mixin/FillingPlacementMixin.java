@@ -149,7 +149,7 @@ public abstract class FillingPlacementMixin {
         int entry = source.isRedstone()
             ? org.liquidphase.filling.FillingExtra.redstone(
                 org.liquidphase.filling.AbsorptionWrite.observedWire(current))
-            : org.liquidphase.filling.AbsorptionWrite.observedElement(level, pos, current, source.element());
+            : org.liquidphase.filling.AbsorptionWrite.observedComponent(level, pos, current, source.scheduledTick());
         // B8：正常 diff 通知只补一次异常 POWERED 校正。
         return org.liquidphase.filling.AbsorptionWrite.writeHost(level, pos, newState, entry, writeState);
     }

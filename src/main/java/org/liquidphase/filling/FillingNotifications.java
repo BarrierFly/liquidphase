@@ -7,7 +7,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.redstone.RedstoneBlocks;
 
 /**
@@ -69,28 +69,28 @@ public final class FillingNotifications {
     }
 
     public static void entryChanged(ServerLevel level, BlockPos pos, int previous, int current, boolean insideBlockWrite) {
-        boolean previousElement = FillingExtra.isElement(previous);
-        boolean currentElement = FillingExtra.isElement(current);
+        boolean previousComponent = FillingExtra.isScheduledTickComponent(previous);
+        boolean currentComponent = FillingExtra.isScheduledTickComponent(current);
         boolean previousRedstone = FillingExtra.isRedstone(previous);
         boolean currentRedstone = FillingExtra.isRedstone(current);
 
         // 一次写入可能同时"拆掉旧填充 + 装上另一类填充"（元件 ↔ 红石 ↔ 无）。
         // 每一种旧填充都按原版"移除"口径发通道，每一种新填充都按原版"放置"口径发通道；
         // 这正是原版"先 removeBlock 再 setBlock"两次写入的通道总量。
-        if (previousElement && !currentElement) {
-            elementRemoved(level, pos, previous, insideBlockWrite);
+        if (previousComponent && !currentComponent) {
+            componentRemoved(level, pos, previous, insideBlockWrite);
         }
         if (previousRedstone && !currentRedstone) {
             redstoneRemoved(level, pos, insideBlockWrite);
         }
-        if (currentElement && !previousElement) {
-            elementPlaced(level, pos, current, insideBlockWrite);
+        if (currentComponent && !previousComponent) {
+            componentPlaced(level, pos, current, insideBlockWrite);
         }
         if (currentRedstone && !previousRedstone) {
             redstonePlaced(level, pos, insideBlockWrite);
         }
-        if (previousElement && currentElement) {
-            elementStateChanged(level, pos, previous, current, insideBlockWrite);
+        if (previousComponent && currentComponent) {
+            componentStateChanged(level, pos, previous, current, insideBlockWrite);
         }
         if (previousRedstone && currentRedstone) {
             redstonePowerChanged(level, pos);
@@ -102,9 +102,9 @@ public final class FillingNotifications {
     // ------------------------------------------------------------------
 
     /** 元件装配：原版 {@code setBlock(pos, 元件, 11)} + {@code onPlace}。 */
-    private static void elementPlaced(ServerLevel level, BlockPos pos, int current, boolean insideBlockWrite) {
+    private static void componentPlaced(ServerLevel level, BlockPos pos, int current, boolean insideBlockWrite) {
         // onPlace → updateNeighborsInFront（元件特有，总是要发）。
-        ElementBlocks.updateNeighborsInFront(level, pos, current);
+        ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
         if (insideBlockWrite) {
             return;
         }
@@ -116,14 +116,14 @@ public final class FillingNotifications {
     }
 
     /** 元件拆除：原版 {@code removeBlock(pos, false)} 的 {@code setBlock(pos, 空气, 3)}。 */
-    private static void elementRemoved(ServerLevel level, BlockPos pos, int previous, boolean insideBlockWrite) {
+    private static void componentRemoved(ServerLevel level, BlockPos pos, int previous, boolean insideBlockWrite) {
         // affectNeighborsAfterRemoval → updateNeighborsInFront。
-        ElementBlocks.updateNeighborsInFront(level, pos, previous);
+        ScheduledTickComponents.updateNeighborsInFront(level, pos, previous);
         if (insideBlockWrite) {
             return;
         }
         // ① 邻居变化：原版来源是**被移除的元件方块**。
-        Block block = ElementBlocks.tickKey(previous);
+        Block block = ScheduledTickComponents.tickKey(previous);
         if (block != null) {
             level.updateNeighborsAt(pos, block);
         }
@@ -135,7 +135,7 @@ public final class FillingNotifications {
     // 元件：状态变化
     // ------------------------------------------------------------------
 
-    private static void elementStateChanged(ServerLevel level, BlockPos pos, int previous, int current,
+    private static void componentStateChanged(ServerLevel level, BlockPos pos, int previous, int current,
                                             boolean insideBlockWrite) {
         boolean powered = FillingExtra.powered(previous) != FillingExtra.powered(current);
         boolean locked = FillingExtra.locked(previous) != FillingExtra.locked(current);
@@ -148,10 +148,10 @@ public final class FillingNotifications {
                     return;
                 }
                 // setBlock(..., 2|3) 的 onPlace → updateNeighborsInFront。
-                ElementBlocks.updateNeighborsInFront(level, pos, current);
+                ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
                 if (delay) {
                     // setBlock(..., 3) 的 UPDATE_NEIGHBORS：来源是元件方块本身。
-                    Block key = ElementBlocks.tickKey(current);
+                    Block key = ScheduledTickComponents.tickKey(current);
                     if (key != null) {
                         level.updateNeighborsAt(pos, key);
                     }
@@ -166,13 +166,13 @@ public final class FillingNotifications {
                 }
                 if (powered || mode) {
                     // setBlock(..., 2) 的 onPlace → updateNeighborsInFront。
-                    ElementBlocks.updateNeighborsInFront(level, pos, current);
+                    ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
                     if (!insideBlockWrite) {
                         shapeUpdates(level, pos);
                     }
                 }
                 // refreshOutputState 末尾的无条件 updateNeighborsInFront。
-                ElementBlocks.updateNeighborsInFront(level, pos, current);
+                ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
             }
             case OBSERVER -> {
                 if (!powered) {
@@ -184,7 +184,7 @@ public final class FillingNotifications {
                 if (!insideBlockWrite) {
                     shapeUpdates(level, pos);
                 }
-                ElementBlocks.updateNeighborsInFront(level, pos, current);
+                ScheduledTickComponents.updateNeighborsInFront(level, pos, current);
             }
             default -> {
             }
@@ -295,8 +295,8 @@ public final class FillingNotifications {
     }
 
     /** 供自检读取：该格是否是元件条目。 */
-    public static boolean isElementAt(ServerLevel level, BlockPos pos) {
-        return FillingExtra.isElement(FillingExtras.get(level, pos));
+    public static boolean isComponentAt(ServerLevel level, BlockPos pos) {
+        return FillingExtra.isScheduledTickComponent(FillingExtras.get(level, pos));
     }
 
     /** 供自检读取：该格是否是红石条目。 */
@@ -306,7 +306,7 @@ public final class FillingNotifications {
 
     /** 供自检读取：元件条目对应的 tick key。 */
     public static Block tickKeyForTest(int extra) {
-        return ElementBlocks.tickKey(extra);
+        return ScheduledTickComponents.tickKey(extra);
     }
 
     /** 供自检读取：该格是否是红石线（原版方块）。 */

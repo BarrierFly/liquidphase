@@ -32,7 +32,7 @@ public final class LiquidPhase implements ModInitializer {
                 org.liquidphase.fluid.FillingFluids.register();
                 LOGGER.info("[Liquid Phase] registered {} filling fluids; coordinate getFluidState exposes fillings", 7);
             }
-            LOGGER.info("[Liquid Phase] scheme C: filling carries 8 material categories; redstone power and element parameters live in the sparse side table");
+            LOGGER.info("[Liquid Phase] scheme C: filling carries 8 material categories; redstone power and scheduled-tick component parameters live in the sparse side table");
         } else {
             LOGGER.info("[Liquid Phase] 双端功能已关闭（filling 属性未注入；旧存档中的填充会被丢弃）");
         }

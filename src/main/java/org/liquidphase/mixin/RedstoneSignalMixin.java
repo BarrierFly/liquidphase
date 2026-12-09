@@ -4,7 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.redstone.RedstoneBlocks;
@@ -33,8 +33,8 @@ public abstract class RedstoneSignalMixin {
         }
         if (FillingExtra.isRedstone(extra)) {
             cir.setReturnValue(RedstoneBlocks.getSignal(self, level, pos, direction));
-        } else if (FillingExtra.isElement(extra)) {
-            cir.setReturnValue(ElementBlocks.getSignal(self, level, pos, direction, extra));
+        } else if (FillingExtra.isScheduledTickComponent(extra)) {
+            cir.setReturnValue(ScheduledTickComponents.getSignal(self, level, pos, direction, extra));
         }
     }
 
@@ -48,8 +48,8 @@ public abstract class RedstoneSignalMixin {
         }
         if (FillingExtra.isRedstone(extra)) {
             cir.setReturnValue(RedstoneBlocks.getDirectSignal(self, level, pos, direction));
-        } else if (FillingExtra.isElement(extra)) {
-            cir.setReturnValue(ElementBlocks.getDirectSignal(self, level, pos, direction, extra));
+        } else if (FillingExtra.isScheduledTickComponent(extra)) {
+            cir.setReturnValue(ScheduledTickComponents.getDirectSignal(self, level, pos, direction, extra));
         }
     }
 }

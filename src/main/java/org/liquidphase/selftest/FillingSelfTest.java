@@ -30,7 +30,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.liquidphase.LiquidPhase;
 import org.liquidphase.LiquidPhaseConfig;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.fluid.FillingFluids;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingAbsorption;
@@ -91,23 +91,23 @@ public final class FillingSelfTest {
             checkExtraStorage();
             checkRedstoneTableReadback(level, base.offset(40, 1, 2));
             checkRedstoneUpdatePower(level, base.offset(40, 1, 4));
-            checkElementPlacement(level, base.offset(40, 1, 6));
+            checkComponentPlacement(level, base.offset(40, 1, 6));
             checkEntryWriteClearsWater(level, base.offset(42, 1, 0));
-            checkElementPlacementByPlayer(level, base);
-            checkElementBlockAbsorption(level, base);
-            checkElementSignalGating(level, base.offset(24, 1, 6));
-            checkElementTuning(level, base.offset(44, 1, 0));
+            checkComponentPlacementByPlayer(level, base);
+            checkComponentBlockAbsorption(level, base);
+            checkComponentSignalGating(level, base.offset(24, 1, 6));
+            checkComponentTuning(level, base.offset(44, 1, 0));
             // 0.2.7 元件一致性审计的修复回归（A/B/C/D/E/F/G/J/K/L）
-            checkElementNotifications(level, base.offset(60, 1, 0));
-            checkElementTickChannel(level, base.offset(60, 1, 12));
-            checkElementAbsorptionInherit(level, base.offset(60, 1, 20));
-            checkElementPriority(level, base.offset(60, 1, 26));
-            checkElementWireConnections(level, base.offset(64, 1, 30));
-            checkElementMiningSemantics(level, base.offset(66, 1, 20));
-            checkElementComparatorAnalogGating(level, base.offset(68, 1, 0));
-            checkElementClientLockMirror();
+            checkComponentNotifications(level, base.offset(60, 1, 0));
+            checkComponentTickChannel(level, base.offset(60, 1, 12));
+            checkComponentAbsorptionInherit(level, base.offset(60, 1, 20));
+            checkComponentPriority(level, base.offset(60, 1, 26));
+            checkComponentWireConnections(level, base.offset(64, 1, 30));
+            checkComponentMiningSemantics(level, base.offset(66, 1, 20));
+            checkComponentComparatorAnalogGating(level, base.offset(68, 1, 0));
+            checkComponentClientLockMirror();
             checkWashOut(level, base.offset(44, 1, 8));
-            checkElementAssets();
+            checkComponentAssets();
             checkAssemblyPathConsistency(level, base);
             checkPistonFillingBehavior(level, base);
             checkRedstoneFillingInitialState(level, base);
@@ -173,19 +173,19 @@ public final class FillingSelfTest {
         assertTrue("redstone power roundtrip for 15", FillingExtra.power(FillingExtra.redstone(15)) == 15);
         assertTrue("redstone power is packed into 4 bits",
             FillingExtra.power(FillingExtra.redstone(19)) == 3);
-        assertTrue("repeater element roundtrip",
-            FillingExtra.kind(FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true))
+        assertTrue("repeater component roundtrip",
+            FillingExtra.kind(FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true))
                     == FillingExtra.Kind.REPEATER
-                && FillingExtra.facing(FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true))
+                && FillingExtra.facing(FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true))
                     == Direction.EAST
                 && FillingExtra.delayTicks(
-                    FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true)) == 3
+                    FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true)) == 3
                 && FillingExtra.powered(
-                    FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true)));
+                    FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true)));
         assertTrue("comparator subtract mode roundtrip",
-            FillingExtra.subtractMode(FillingExtra.element(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, true, false))
+            FillingExtra.subtractMode(FillingExtra.scheduledTickComponent(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, true, false))
                 && !FillingExtra.isRedstone(
-                    FillingExtra.element(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, true, false)));
+                    FillingExtra.scheduledTickComponent(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, true, false)));
         assertTrue("frosted stays frosted (frosted=" + Filling.FROSTED_3.isFrosted()
                 + ", frozen=" + Filling.FROSTED_3.isFrozen() + ", ice=" + Filling.FROSTED_3.isIce() + ")",
             Filling.FROSTED_3.isFrosted() && Filling.FROSTED_3.isFrozen() && !Filling.FROSTED_3.isIce());
@@ -501,7 +501,7 @@ public final class FillingSelfTest {
                 FillingExtra.Kind.REPEATER, FillingExtra.Kind.COMPARATOR, FillingExtra.Kind.OBSERVER}) {
                 level.setBlock(pos, Blocks.COMPARATOR.defaultBlockState(), Block.UPDATE_ALL);
                 level.setBlock(source, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
-                int extra = FillingExtra.element(kind, Direction.WEST, 0, false, true);
+                int extra = FillingExtra.scheduledTickComponent(kind, Direction.WEST, 0, false, true);
                 if (kind == FillingExtra.Kind.COMPARATOR) {
                     extra = FillingExtra.withPower(extra, 15);
                 }
@@ -549,7 +549,7 @@ public final class FillingSelfTest {
                 .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.NORTH), Block.UPDATE_ALL);
             level.setBlock(source, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
             FillingExtras.set(level, source,
-                FillingExtra.element(FillingExtra.Kind.OBSERVER, Direction.WEST, 0, false, true),
+                FillingExtra.scheduledTickComponent(FillingExtra.Kind.OBSERVER, Direction.WEST, 0, false, true),
                 FillingExtras.Notify.NONE);
             int side;
             //? if 1.19.4 {
@@ -587,7 +587,7 @@ public final class FillingSelfTest {
                 .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.NORTH), Block.UPDATE_ALL);
             level.setBlock(source, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
             FillingExtras.set(level, source,
-                FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.WEST, 0, false, true),
+                FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.WEST, 0, false, true),
                 FillingExtras.Notify.NONE);
             // 公开的形状更新入口在 BlockState 上（Level 没有 updateNeighbourShapes）；
             // 对源格调用会让读取方收到 "WEST 变化" 并走原版 RepeaterBlock.updateShape → isLocked。
@@ -722,7 +722,7 @@ public final class FillingSelfTest {
             int entry = FillingExtra.redstone(9);
             FillingExtras.set(level, pos, entry, FillingExtras.Notify.NONE);
             level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
-            assertTrue("T17 real-element guard does not protect host entries (got "
+            assertTrue("T17 real-component guard does not protect host entries (got "
                     + FillingExtra.describe(FillingExtras.get(level, pos)) + ")",
                 FillingExtras.get(level, pos) == FillingExtra.EMPTY);
             liquidphase$resetCell(level, pos);
@@ -990,7 +990,7 @@ public final class FillingSelfTest {
     /**
      * 自检用：直接执行真实的 {@code ServerLevel.tickBlock}（六个版本都是私有
      * {@code (BlockPos, Block)}）。不能自己写"取状态 → state.tick"——那会绕过
-     * {@code ServerLevelTickBlockMixin}，元件永远不 tick（{@code ElementTimingTest} 踩过）。
+     * {@code ServerLevelTickBlockMixin}，元件永远不 tick（{@code ScheduledTickTimingTest} 踩过）。
      * <p>
      * 这里不走 {@code LevelTicks.tick}：自检点在 SERVER_STARTED，该区块未必是
      * entity-ticking，`LevelTicks` 的 tickCheck 会跳过队列；计划刻存在性与 tick key
@@ -1016,14 +1016,14 @@ public final class FillingSelfTest {
     private static void checkPersistenceRoundTrip(ServerLevel level, BlockPos base) {
         BlockPos pos = base.offset(41, 1, 0);
         level.setBlock(pos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
-        int extra = FillingExtra.element(FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false, true);
+        int extra = FillingExtra.scheduledTickComponent(FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false, true);
         FillingExtras.set(level, pos, extra);
         org.liquidphase.filling.FillingPersistence.save(level);
         FillingExtras.set(level, pos, FillingExtra.EMPTY);
         org.liquidphase.filling.FillingPersistence.load(level);
         int loaded = FillingExtras.get(level, pos);
         assertTrue("persistence: side table survives a save/load round-trip",
-            FillingExtra.isElement(loaded)
+            FillingExtra.isScheduledTickComponent(loaded)
                 && FillingExtra.kind(loaded) == FillingExtra.Kind.OBSERVER
                 && FillingExtra.facing(loaded) == Direction.NORTH
                 && FillingExtra.powered(loaded));
@@ -1067,10 +1067,10 @@ public final class FillingSelfTest {
         level.setBlock(pos, Blocks.OAK_STAIRS.defaultBlockState(), Block.UPDATE_ALL);
         // 用元件条目做读回：红石条目在写入后会立刻按邻居重算（原版 onPlace 口径），
         // 初值 9 不会保持；这里要验的是"表读写"，不是重算。
-        int element = FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true);
-        FillingExtras.set(level, pos, element);
-        assertTrue("level table: set/get round-trip", FillingExtras.get(level, pos) == element);
-        assertTrue("level table: packed-position lookup agrees", FillingExtras.get(level, pos.asLong()) == element);
+        int scheduledTick = FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 2, false, true);
+        FillingExtras.set(level, pos, scheduledTick);
+        assertTrue("level table: set/get round-trip", FillingExtras.get(level, pos) == scheduledTick);
+        assertTrue("level table: packed-position lookup agrees", FillingExtras.get(level, pos.asLong()) == scheduledTick);
         // 红石条目：写入后表值必须等于现算目标功率（原版 onPlace → updatePowerStrength 的实际效果）。
         // 本用例的宿主四面暴露且无电源，所以现算结果就是 0。
         FillingExtras.set(level, pos, FillingExtra.redstone(9));
@@ -1103,32 +1103,32 @@ public final class FillingSelfTest {
     }
 
     /** 元件放置前提：全整格宿主没有空腔 → 拒绝；半砖有空腔 → 接受并写入元件条目。 */
-    private static void checkElementPlacement(ServerLevel level, BlockPos base) {
+    private static void checkComponentPlacement(ServerLevel level, BlockPos base) {
         BlockPos fullPos = base.offset(40, 1, 6);
         level.setBlock(fullPos, Blocks.OAK_LEAVES.defaultBlockState(), Block.UPDATE_ALL);
         BlockState fullHost = level.getBlockState(fullPos);
-        assertTrue("element placement: a full-cube host has no cavity",
-            !ElementBlocks.hasCavity(level, fullPos, fullHost)
-                && !ElementBlocks.place(level, fullPos, fullHost, FillingExtra.Kind.REPEATER,
+        assertTrue("component placement: a full-cube host has no cavity",
+            !ScheduledTickComponents.hasCavity(level, fullPos, fullHost)
+                && !ScheduledTickComponents.place(level, fullPos, fullHost, FillingExtra.Kind.REPEATER,
                     Direction.NORTH));
-        assertTrue("element placement: the rejected full-cube host stays clean",
+        assertTrue("component placement: the rejected full-cube host stays clean",
             FillingExtras.get(level, fullPos) == FillingExtra.EMPTY);
         level.setBlock(fullPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
 
         BlockPos slabPos = base.offset(40, 1, 8);
         level.setBlock(slabPos, Blocks.STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL);
         BlockState slab = level.getBlockState(slabPos);
-        assertTrue("element placement: a half slab has a cavity",
-            ElementBlocks.hasCavity(level, slabPos, slab));
-        assertTrue("element placement: repeater writes the element entry",
-            ElementBlocks.place(level, slabPos, slab, FillingExtra.Kind.REPEATER, Direction.EAST)
-                && ElementBlocks.hasElement(level, slabPos)
+        assertTrue("component placement: a half slab has a cavity",
+            ScheduledTickComponents.hasCavity(level, slabPos, slab));
+        assertTrue("component placement: repeater writes the component entry",
+            ScheduledTickComponents.place(level, slabPos, slab, FillingExtra.Kind.REPEATER, Direction.EAST)
+                && ScheduledTickComponents.hasComponent(level, slabPos)
                 && FillingExtra.kind(FillingExtras.get(level, slabPos)) == FillingExtra.Kind.REPEATER
                 && FillingExtra.facing(FillingExtras.get(level, slabPos)) == Direction.EAST);
-        assertTrue("element placement: an occupied cell no longer offers a cavity",
-            !ElementBlocks.hasCavity(level, slabPos, slab));
-        assertTrue("element item mapping round-trips",
-            ElementBlocks.kindOfItem(ElementBlocks.itemFor(FillingExtra.Kind.OBSERVER))
+        assertTrue("component placement: an occupied cell no longer offers a cavity",
+            !ScheduledTickComponents.hasCavity(level, slabPos, slab));
+        assertTrue("component item mapping round-trips",
+            ScheduledTickComponents.kindOfItem(ScheduledTickComponents.itemFor(FillingExtra.Kind.OBSERVER))
                 == FillingExtra.Kind.OBSERVER);
         FillingExtras.set(level, slabPos, FillingExtra.EMPTY);
         level.setBlock(slabPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
@@ -1157,12 +1157,12 @@ public final class FillingSelfTest {
 
         // 含熔岩宿主贴元件（元件门控与红石填充共用 canAcceptExtra）：熔岩填充清回 none。
         level.setBlock(pos, FillingHelper.withFilling(Blocks.OAK_STAIRS.defaultBlockState(), Filling.LAVA), Block.UPDATE_ALL);
-        assertTrue("element accepts a lava-filled host via the shared gate",
-            ElementBlocks.hasCavity(level, pos, level.getBlockState(pos))
-                && ElementBlocks.place(level, pos, level.getBlockState(pos),
+        assertTrue("component accepts a lava-filled host via the shared gate",
+            ScheduledTickComponents.hasCavity(level, pos, level.getBlockState(pos))
+                && ScheduledTickComponents.place(level, pos, level.getBlockState(pos),
                     FillingExtra.Kind.OBSERVER, Direction.NORTH));
         BlockState afterLava = level.getBlockState(pos);
-        assertTrue("element on lava host: lava cleared, entry written, no water",
+        assertTrue("component on lava host: lava cleared, entry written, no water",
             FillingHelper.getFilling(afterLava) == Filling.NONE
                 && FillingExtra.kind(FillingExtras.get(level, pos)) == FillingExtra.Kind.OBSERVER
                 && !afterLava.getValue(BlockStateProperties.WATERLOGGED));
@@ -1173,9 +1173,9 @@ public final class FillingSelfTest {
         BlockState iceHost = level.getBlockState(pos);
         assertTrue("ice-filled host still refuses dust (canAcceptExtra)",
             !FillingHelper.canAcceptExtra(level, pos, iceHost));
-        assertTrue("ice-filled host still refuses elements (hasCavity uses the shared gate)",
-            !ElementBlocks.hasCavity(level, pos, iceHost)
-                && !ElementBlocks.place(level, pos, iceHost, FillingExtra.Kind.REPEATER, Direction.NORTH));
+        assertTrue("ice-filled host still refuses scheduled-tick components (hasCavity uses the shared gate)",
+            !ScheduledTickComponents.hasCavity(level, pos, iceHost)
+                && !ScheduledTickComponents.place(level, pos, iceHost, FillingExtra.Kind.REPEATER, Direction.NORTH));
         assertTrue("refused writes leave the ice filling untouched",
             FillingHelper.getFilling(level.getBlockState(pos)) == Filling.ICE
                 && FillingExtras.get(level, pos) == FillingExtra.EMPTY);
@@ -1191,7 +1191,7 @@ public final class FillingSelfTest {
      * 填充材料格的判定必须是<b>一份</b>，且<b>与玩家无关</b>（0.2.6）。
      * <p>
      * 用户反馈的"冰/黑曜石好了，但中继器/比较器/侦测器填充的组装方式仍不全"根因是：
-     * "这一格装着什么"在四个调用点各写一份 {@code wire / material / element} 三分支，
+     * "这一格装着什么"在四个调用点各写一份 {@code wire / material / scheduled-tick component} 三分支，
      * 加一种填充就要改四处，漏一处就少一条组装路径。这里把不变量钉死：
      * <ol>
      *   <li>{@link FillingAbsorption#cellOf} 对每种填充都答得出来，且种类正确；</li>
@@ -1207,9 +1207,9 @@ public final class FillingSelfTest {
         expected.put("frosted_ice", FillingAbsorption.CellKind.MATERIAL);
         expected.put("obsidian", FillingAbsorption.CellKind.MATERIAL);
         expected.put("redstone_wire", FillingAbsorption.CellKind.REDSTONE);
-        expected.put("repeater", FillingAbsorption.CellKind.ELEMENT);
-        expected.put("comparator", FillingAbsorption.CellKind.ELEMENT);
-        expected.put("observer", FillingAbsorption.CellKind.ELEMENT);
+        expected.put("repeater", FillingAbsorption.CellKind.SCHEDULED_TICK);
+        expected.put("comparator", FillingAbsorption.CellKind.SCHEDULED_TICK);
+        expected.put("observer", FillingAbsorption.CellKind.SCHEDULED_TICK);
         expected.put("lava", FillingAbsorption.CellKind.LAVA);
         java.util.Map<String, BlockState> states = new java.util.LinkedHashMap<>();
         states.put("ice", Blocks.ICE.defaultBlockState());
@@ -1275,9 +1275,9 @@ public final class FillingSelfTest {
         BlockPlaceContext noPlayer = liquidphase$context(level, Blocks.REPEATER, nullPlayerPos, Direction.UP);
         BlockItem repeaterItem = (BlockItem) net.minecraft.world.item.Items.REPEATER;
         repeaterItem.place(noPlayer);
-        assertTrue("element assembly works without a player (got "
+        assertTrue("component assembly works without a player (got "
                 + FillingExtra.describe(FillingExtras.get(level, nullPlayerPos)) + ")",
-            ElementBlocks.hasElement(level, nullPlayerPos)
+            ScheduledTickComponents.hasComponent(level, nullPlayerPos)
                 && FillingExtra.kind(FillingExtras.get(level, nullPlayerPos)) == FillingExtra.Kind.REPEATER);
         liquidphase$resetCell(level, nullPlayerPos);
         level.setBlock(nullPlayerPos.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
@@ -1298,14 +1298,14 @@ public final class FillingSelfTest {
             player.setPos(gestureHost.getX() + 1.5, gestureHost.getY() + 1.0, gestureHost.getZ() + 0.5);
             player.setShiftKeyDown(false);
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
-                ElementBlocks.itemFor(kind));
+                ScheduledTickComponents.itemFor(kind));
             player.gameMode.useItemOn(player, level, player.getMainHandItem(),
                 net.minecraft.world.InteractionHand.MAIN_HAND,
                 new BlockHitResult(new Vec3(gestureNeighbour.getX() + 1.0, gestureNeighbour.getY() + 0.5,
                     gestureNeighbour.getZ() + 0.5), Direction.WEST, gestureNeighbour, false));
             assertTrue("landing gesture assembles " + kind + " into the neighbouring host (got "
                     + FillingExtra.describe(FillingExtras.get(level, gestureHost)) + ")",
-                ElementBlocks.hasElement(level, gestureHost)
+                ScheduledTickComponents.hasComponent(level, gestureHost)
                     && FillingExtra.kind(FillingExtras.get(level, gestureHost)) == kind);
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         }
@@ -1336,11 +1336,11 @@ public final class FillingSelfTest {
         }
         return switch (kindName) {
             case "ice" -> FillingHelper.getFilling(state) == Filling.ICE;
-            case "repeater" -> ElementBlocks.hasElement(level, pos)
+            case "repeater" -> ScheduledTickComponents.hasComponent(level, pos)
                 && FillingExtra.kind(FillingExtras.get(level, pos)) == FillingExtra.Kind.REPEATER;
-            case "comparator" -> ElementBlocks.hasElement(level, pos)
+            case "comparator" -> ScheduledTickComponents.hasComponent(level, pos)
                 && FillingExtra.kind(FillingExtras.get(level, pos)) == FillingExtra.Kind.COMPARATOR;
-            case "observer" -> ElementBlocks.hasElement(level, pos)
+            case "observer" -> ScheduledTickComponents.hasComponent(level, pos)
                 && FillingExtra.kind(FillingExtras.get(level, pos)) == FillingExtra.Kind.OBSERVER;
             case "redstone_wire" -> RedstoneBlocks.hasRedstone(level, pos);
             default -> false;
@@ -1356,11 +1356,11 @@ public final class FillingSelfTest {
      * 元件装配的**真实玩家点击**路径（0.2.3）：普通右键（不潜行）半砖/含水半砖/含熔岩半砖
      * 都要能贴元件，且写入时水/熔岩填充被清掉；**潜行右键回归原版**（真元件方块放在上面一格）。
      * <p>
-     * 与 {@link #checkElementPlacement} 的区别：那个直接调 {@code ElementBlocks.place}，
+     * 与 {@link #checkComponentPlacement} 的区别：那个直接调 {@code ScheduledTickComponents.place}，
      * 绕过了玩家交互层；这里走 {@code ServerPlayerGameMode.useItemOn}——
      * 0.2.2 的"getClickedPos 指向空气格"就是靠这一层才暴露的。
      */
-    private static void checkElementPlacementByPlayer(ServerLevel level, BlockPos base) {
+    private static void checkComponentPlacementByPlayer(ServerLevel level, BlockPos base) {
         net.minecraft.server.level.ServerPlayer player = liquidphase$fakePlayer(level);
         String[] names = {"clean", "waterlogged", "lava"};
         for (int i = 0; i < names.length; i++) {
@@ -1385,11 +1385,11 @@ public final class FillingSelfTest {
 
             BlockState after = level.getBlockState(pos);
             int extra = FillingExtras.get(level, pos);
-            assertTrue("player element on " + names[i] + " host: plain click writes a repeater entry (got "
+            assertTrue("player component on " + names[i] + " host: plain click writes a repeater entry (got "
                     + result + " / " + after.getBlock() + " / " + FillingExtra.describe(extra) + ")",
                 after.getBlock() == Blocks.STONE_SLAB
                     && FillingExtra.kind(extra) == FillingExtra.Kind.REPEATER);
-            assertTrue("player element on " + names[i] + " host: water/lava filling cleared",
+            assertTrue("player component on " + names[i] + " host: water/lava filling cleared",
                 FillingHelper.getFilling(after) == Filling.NONE
                     && !after.getValue(BlockStateProperties.WATERLOGGED));
 
@@ -1415,7 +1415,7 @@ public final class FillingSelfTest {
         player.setShiftKeyDown(false);
         // 下半砖顶面在原版不是中继器的合法支撑（SlabBlock.isFaceSturdy(UP) 对 bottom 为 false），
         // 所以"原版路径"在这里表现为放置失败——这恰好与装配（写条目 + 消耗物品）可区分。
-        assertTrue("player element: sneak-click does not assemble (vanilla path, no entry, item kept)",
+        assertTrue("player component: sneak-click does not assemble (vanilla path, no entry, item kept)",
             FillingExtras.get(level, sneakPos) == FillingExtra.EMPTY
                 && level.getBlockState(sneakPos).is(Blocks.STONE_SLAB)
                 && level.getBlockState(sneakPos.above()).isAir()
@@ -1430,7 +1430,7 @@ public final class FillingSelfTest {
      * 真实元件方块作为"填充材料格"的三条通用路径（0.2.3）：
      * 宿主放进元件格、setBlock 写进宿主格、下落宿主落进元件格，都要吸收成元件填充并继承参数。
      */
-    private static void checkElementBlockAbsorption(ServerLevel level, BlockPos base) {
+    private static void checkComponentBlockAbsorption(ServerLevel level, BlockPos base) {
         BlockState repeater = Blocks.REPEATER.defaultBlockState()
             .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.EAST)
             .setValue(net.minecraft.world.level.block.RepeaterBlock.DELAY, 3)
@@ -1446,7 +1446,7 @@ public final class FillingSelfTest {
         level.setBlock(intoPos, repeater, Block.UPDATE_ALL);
         BlockState placed = liquidphase$placeBlockInto(level, Blocks.OAK_STAIRS, intoPos, Direction.UP);
         int extra = FillingExtras.get(level, intoPos);
-        assertTrue("element cell: host placed into a repeater tile absorbs it (got "
+        assertTrue("component cell: host placed into a repeater tile absorbs it (got "
                 + (placed == null ? "null" : placed.getBlock()) + " / " + FillingExtra.describe(extra) + ")",
             placed != null && placed.getBlock() == Blocks.OAK_STAIRS
                 && FillingExtra.kind(extra) == FillingExtra.Kind.REPEATER
@@ -1463,7 +1463,7 @@ public final class FillingSelfTest {
         FillingExtras.set(level, rewritePos, FillingExtra.EMPTY);
         level.setBlock(rewritePos, comparator, Block.UPDATE_ALL);
         int rewriteExtra = FillingExtras.get(level, rewritePos);
-        assertTrue("element cell: setBlock of a comparator into a host rewrites to an entry (got "
+        assertTrue("component cell: setBlock of a comparator into a host rewrites to an entry (got "
                 + FillingExtra.describe(rewriteExtra) + ")",
             level.getBlockState(rewritePos).getBlock() == Blocks.OAK_STAIRS
                 && FillingExtra.kind(rewriteExtra) == FillingExtra.Kind.COMPARATOR
@@ -1477,13 +1477,13 @@ public final class FillingSelfTest {
      * 元件 I/O 的"宿主相应面露出"门控（0.2.4）：下半楼梯朝北时南脸被高半格完全盖住、
      * 北脸露出。输入/输出/观察面/侧向（比较器 alternate、中继器锁存）都按此判定。
      */
-    private static void checkElementSignalGating(ServerLevel level, BlockPos origin) {
+    private static void checkComponentSignalGating(ServerLevel level, BlockPos origin) {
         BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
             .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
         BlockPos pos = origin;
         level.setBlockAndUpdate(pos, stair);
         // 下半楼梯朝北 = 台阶升向北侧：北脸被高半格完全盖住，南脸露出。
-        assertTrue("element gating: bottom stair facing north has a fully covered north face",
+        assertTrue("component gating: bottom stair facing north has a fully covered north face",
             !RedstoneBlocks.exposed(stair, Direction.NORTH)
                 && RedstoneBlocks.exposed(stair, Direction.SOUTH));
 
@@ -1491,14 +1491,14 @@ public final class FillingSelfTest {
         BlockPos covered = pos.offset(2, 0, 0);
         level.setBlockAndUpdate(covered, stair);
         level.setBlockAndUpdate(covered.north(), Blocks.REDSTONE_BLOCK.defaultBlockState());
-        assertTrue("element gating: repeater on a covered-input stair is placed",
-            ElementBlocks.place(level, covered, stair, FillingExtra.Kind.REPEATER, Direction.NORTH));
+        assertTrue("component gating: repeater on a covered-input stair is placed",
+            ScheduledTickComponents.place(level, covered, stair, FillingExtra.Kind.REPEATER, Direction.NORTH));
         int coveredExtra = FillingExtras.get(level, covered);
-        assertTrue("element gating: covered input face does not schedule a turn-on tick",
+        assertTrue("component gating: covered input face does not schedule a turn-on tick",
             !level.getBlockTicks().hasScheduledTick(covered, Blocks.REPEATER)
                 && !FillingExtra.powered(coveredExtra));
-        assertTrue("element gating: exposed output face emits 15",
-            ElementBlocks.getSignal(stair, level, covered, Direction.NORTH,
+        assertTrue("component gating: exposed output face emits 15",
+            ScheduledTickComponents.getSignal(stair, level, covered, Direction.NORTH,
                 FillingExtra.withPowered(coveredExtra, true)) == 15);
 
         // 红石线连接同样按"线 → 宿主"的方向与露出判定：
@@ -1511,11 +1511,11 @@ public final class FillingSelfTest {
         BlockPlaceContext northContext = liquidphase$context(level, Blocks.REDSTONE_WIRE,
             covered.north(), Direction.UP);
         BlockState northWire = Blocks.REDSTONE_WIRE.getStateForPlacement(northContext);
-        assertTrue("element gating: wire placement produced a state", northWire != null);
+        assertTrue("component gating: wire placement produced a state", northWire != null);
         if (northWire != null) {
             net.minecraft.world.level.block.state.properties.RedstoneSide side =
                 northWire.getValue(BlockStateProperties.SOUTH_REDSTONE);
-            assertTrue("element gating: wire does not connect through a covered host face"
+            assertTrue("component gating: wire does not connect through a covered host face"
                     + " (got " + side + ", exposedNorth="
                     + RedstoneBlocks.exposed(stair, Direction.NORTH) + ")",
                 side == net.minecraft.world.level.block.state.properties.RedstoneSide.NONE);
@@ -1524,9 +1524,9 @@ public final class FillingSelfTest {
         BlockPlaceContext southContext = liquidphase$context(level, Blocks.REDSTONE_WIRE,
             covered.south(), Direction.UP);
         BlockState southWire = Blocks.REDSTONE_WIRE.getStateForPlacement(southContext);
-        assertTrue("element gating: wire placement produced a state", southWire != null);
+        assertTrue("component gating: wire placement produced a state", southWire != null);
         if (southWire != null) {
-            assertTrue("element gating: wire connects to an exposed host face",
+            assertTrue("component gating: wire connects to an exposed host face",
                 southWire.getValue(BlockStateProperties.NORTH_REDSTONE)
                     != net.minecraft.world.level.block.state.properties.RedstoneSide.NONE);
         }
@@ -1535,66 +1535,66 @@ public final class FillingSelfTest {
         BlockPos open = pos.offset(4, 0, 0);
         level.setBlockAndUpdate(open, stair);
         level.setBlockAndUpdate(open.south(), Blocks.REDSTONE_BLOCK.defaultBlockState());
-        assertTrue("element gating: repeater on an exposed-input stair is placed",
-            ElementBlocks.place(level, open, stair, FillingExtra.Kind.REPEATER, Direction.SOUTH));
+        assertTrue("component gating: repeater on an exposed-input stair is placed",
+            ScheduledTickComponents.place(level, open, stair, FillingExtra.Kind.REPEATER, Direction.SOUTH));
         int openExtra = FillingExtras.get(level, open);
-        ElementBlocks.tick(level, open, stair, openExtra);
+        ScheduledTickComponents.tick(level, open, stair, openExtra);
         int openPowered = FillingExtras.get(level, open);
-        assertTrue("element gating: exposed input face powers the repeater",
+        assertTrue("component gating: exposed input face powers the repeater",
             FillingExtra.powered(openPowered));
-        assertTrue("element gating: covered output face emits 0",
-            ElementBlocks.getSignal(stair, level, open, Direction.SOUTH, openPowered) == 0);
+        assertTrue("component gating: covered output face emits 0",
+            ScheduledTickComponents.getSignal(stair, level, open, Direction.SOUTH, openPowered) == 0);
 
         // 3) 侦测器观察面被覆盖 → 不排计划刻；观察面露出 → 排 2 tick。
         BlockPos observerCovered = pos.offset(6, 0, 0);
         level.setBlockAndUpdate(observerCovered, stair);
-        assertTrue("element gating: observer on a covered-observation stair is placed",
-            ElementBlocks.place(level, observerCovered, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH));
-        ElementBlocks.onUpdateShape(level, observerCovered, stair,
+        assertTrue("component gating: observer on a covered-observation stair is placed",
+            ScheduledTickComponents.place(level, observerCovered, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH));
+        ScheduledTickComponents.onUpdateShape(level, observerCovered, stair,
             FillingExtras.get(level, observerCovered), Direction.NORTH);
-        assertTrue("element gating: covered observation face does not schedule the observer tick",
+        assertTrue("component gating: covered observation face does not schedule the observer tick",
             !level.getBlockTicks().hasScheduledTick(observerCovered, Blocks.OBSERVER));
 
         BlockPos observerOpen = pos.offset(8, 0, 0);
         level.setBlockAndUpdate(observerOpen, stair);
-        assertTrue("element gating: observer on an exposed-observation stair is placed",
-            ElementBlocks.place(level, observerOpen, stair, FillingExtra.Kind.OBSERVER, Direction.SOUTH));
-        ElementBlocks.onUpdateShape(level, observerOpen, stair,
+        assertTrue("component gating: observer on an exposed-observation stair is placed",
+            ScheduledTickComponents.place(level, observerOpen, stair, FillingExtra.Kind.OBSERVER, Direction.SOUTH));
+        ScheduledTickComponents.onUpdateShape(level, observerOpen, stair,
             FillingExtras.get(level, observerOpen), Direction.SOUTH);
-        assertTrue("element gating: exposed observation face schedules the observer tick",
+        assertTrue("component gating: exposed observation face schedules the observer tick",
             level.getBlockTicks().hasScheduledTick(observerOpen, Blocks.OBSERVER));
 
         // 4) 比较器侧向输入：被覆盖的北侧红石块不参与 alternate；露出的南侧参与。
         BlockPos comparator = pos.offset(10, 0, 0);
         level.setBlockAndUpdate(comparator, stair);
-        assertTrue("element gating: comparator on the stair is placed",
-            ElementBlocks.place(level, comparator, stair, FillingExtra.Kind.COMPARATOR, Direction.WEST));
+        assertTrue("component gating: comparator on the stair is placed",
+            ScheduledTickComponents.place(level, comparator, stair, FillingExtra.Kind.COMPARATOR, Direction.WEST));
         int comparatorExtra = FillingExtra.withMode(FillingExtras.get(level, comparator), true);
         FillingExtras.set(level, comparator, comparatorExtra);
         level.setBlockAndUpdate(comparator.west(), Blocks.REDSTONE_BLOCK.defaultBlockState());
         level.setBlockAndUpdate(comparator.north(), Blocks.REDSTONE_BLOCK.defaultBlockState());
-        assertTrue("element gating: comparator ignores the alternate signal on a covered side",
-            ElementBlocks.comparatorOutputForTest(level, comparator, stair, comparatorExtra) == 15);
+        assertTrue("component gating: comparator ignores the alternate signal on a covered side",
+            ScheduledTickComponents.comparatorOutputForTest(level, comparator, stair, comparatorExtra) == 15);
         level.setBlockAndUpdate(comparator.north(), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(comparator.south(), Blocks.REDSTONE_BLOCK.defaultBlockState());
-        assertTrue("element gating: comparator reads the alternate signal on an exposed side",
-            ElementBlocks.comparatorOutputForTest(level, comparator, stair, comparatorExtra) == 0);
+        assertTrue("component gating: comparator reads the alternate signal on an exposed side",
+            ScheduledTickComponents.comparatorOutputForTest(level, comparator, stair, comparatorExtra) == 0);
 
         // 5) 中继器锁存：侧向元件在覆盖面不锁定，在露出面锁定。
         BlockPos lock = pos.offset(12, 0, 0);
         level.setBlockAndUpdate(lock, stair);
-        assertTrue("element gating: repeater for the lock test is placed",
-            ElementBlocks.place(level, lock, stair, FillingExtra.Kind.REPEATER, Direction.WEST));
+        assertTrue("component gating: repeater for the lock test is placed",
+            ScheduledTickComponents.place(level, lock, stair, FillingExtra.Kind.REPEATER, Direction.WEST));
         int lockExtra = FillingExtras.get(level, lock);
         FillingExtras.set(level, lock.north(),
-            FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, true));
-        assertTrue("element gating: a side diode on a covered face does not lock the repeater",
-            !ElementBlocks.isLocked(level, lock, stair, lockExtra));
+            FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, true));
+        assertTrue("component gating: a side diode on a covered face does not lock the repeater",
+            !ScheduledTickComponents.isLocked(level, lock, stair, lockExtra));
         FillingExtras.set(level, lock.north(), FillingExtra.EMPTY);
         FillingExtras.set(level, lock.south(),
-            FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.SOUTH, 0, false, true));
-        assertTrue("element gating: a side diode on an exposed face locks the repeater",
-            ElementBlocks.isLocked(level, lock, stair, lockExtra));
+            FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.SOUTH, 0, false, true));
+        assertTrue("component gating: a side diode on an exposed face locks the repeater",
+            ScheduledTickComponents.isLocked(level, lock, stair, lockExtra));
 
         // 清理旁路表条目（方块本身由 clearArea 统一清）。
         for (BlockPos cell : new BlockPos[]{covered, covered.north(), open, open.south(),
@@ -1607,16 +1607,16 @@ public final class FillingSelfTest {
     /**
      * 右键调档（0.2.5）：中继器延迟循环、比较器模式切换，并各自校验"无元件/不能建造时不动作"。
      */
-    private static void checkElementTuning(ServerLevel level, BlockPos origin) {
+    private static void checkComponentTuning(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         net.minecraft.server.level.ServerPlayer player = liquidphase$fakePlayer(level);
-        // 走真实玩家手势（gameMode.useItemOn）：这样才覆盖 ElementTuningMixin 的注入链路，
-        // 直接调 ElementBlocks.tryTune 会绕过交互层（0.2.2 的教训）。
+        // 走真实玩家手势（gameMode.useItemOn）：这样才覆盖 ScheduledTickTuningMixin 的注入链路，
+        // 直接调 ScheduledTickComponents.tryTune 会绕过交互层（0.2.2 的教训）。
         // (1) 中继器：1→2→3→4→1
         BlockPos repeaterPos = origin.offset(0, 0, 0);
         level.setBlockAndUpdate(repeaterPos, slab);
         assertTrue("repeater can be placed for tuning test",
-            ElementBlocks.place(level, repeaterPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH));
+            ScheduledTickComponents.place(level, repeaterPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH));
         java.util.List<Integer> delays = new java.util.ArrayList<>();
         for (int i = 0; i < 5; i++) {
             delays.add(FillingExtra.delayTicks(FillingExtras.get(level, repeaterPos)));
@@ -1630,7 +1630,7 @@ public final class FillingSelfTest {
         BlockPos comparatorPos = origin.offset(1, 0, 0);
         level.setBlockAndUpdate(comparatorPos, slab);
         assertTrue("comparator can be placed for tuning test",
-            ElementBlocks.place(level, comparatorPos, slab, FillingExtra.Kind.COMPARATOR, Direction.NORTH));
+            ScheduledTickComponents.place(level, comparatorPos, slab, FillingExtra.Kind.COMPARATOR, Direction.NORTH));
         assertTrue("comparator starts in compare mode",
             !FillingExtra.subtractMode(FillingExtras.get(level, comparatorPos)));
         assertTrue("right-clicking a comparator host toggles its mode",
@@ -1645,21 +1645,21 @@ public final class FillingSelfTest {
         // (3) 反向：侦测器不可调（手势不该改动任何条目字段）；没有条目的格子也不可调。
         BlockPos observerPos = origin.offset(2, 0, 0);
         level.setBlockAndUpdate(observerPos, slab);
-        ElementBlocks.place(level, observerPos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        ScheduledTickComponents.place(level, observerPos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH);
         int observerBefore = FillingExtras.get(level, observerPos);
-        assertTrue("observer is not tunable", !ElementBlocks.tunable(observerBefore));
+        assertTrue("observer is not tunable", !ScheduledTickComponents.tunable(observerBefore));
         liquidphase$tuneGesture(level, player, observerPos);
         assertTrue("right-clicking an observer host changes nothing",
             FillingExtras.get(level, observerPos) == observerBefore);
         BlockPos plainPos = origin.offset(3, 0, 0);
         level.setBlockAndUpdate(plainPos, slab);
-        assertTrue("a cell without an element is not tunable",
-            !ElementBlocks.canTune(level, plainPos) && !liquidphase$tuneGesture(level, player, plainPos));
+        assertTrue("a cell without a component is not tunable",
+            !ScheduledTickComponents.canTune(level, plainPos) && !liquidphase$tuneGesture(level, player, plainPos));
 
         // (4) 不抢点击：手持方块右键仍然是放置（不能变成调档）。
         BlockPos placePos = origin.offset(4, 0, 0);
         level.setBlockAndUpdate(placePos, slab);
-        ElementBlocks.place(level, placePos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
+        ScheduledTickComponents.place(level, placePos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
         int delayBefore = FillingExtra.delayTicks(FillingExtras.get(level, placePos));
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Blocks.OAK_PLANKS));
         liquidphase$rawUseOn(level, player, placePos);
@@ -1710,14 +1710,14 @@ public final class FillingSelfTest {
             FillingExtra.isEmpty(FillingExtras.get(level, redstonePos)));
 
         // 元件（中继器）
-        BlockPos elementPos = origin.offset(1, 0, 0);
-        level.setBlockAndUpdate(elementPos, slab);
-        ElementBlocks.place(level, elementPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
-        assertTrue("element entry is reported washable",
-            FillingHelper.canBeWashedOut(level, elementPos));
-        assertTrue("washing an element entry succeeds", FillingHelper.washOut(level, elementPos));
-        assertTrue("element entry is gone after washing",
-            FillingExtra.isEmpty(FillingExtras.get(level, elementPos)));
+        BlockPos componentPos = origin.offset(1, 0, 0);
+        level.setBlockAndUpdate(componentPos, slab);
+        ScheduledTickComponents.place(level, componentPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
+        assertTrue("component entry is reported washable",
+            FillingHelper.canBeWashedOut(level, componentPos));
+        assertTrue("washing a component entry succeeds", FillingHelper.washOut(level, componentPos));
+        assertTrue("component entry is gone after washing",
+            FillingExtra.isEmpty(FillingExtras.get(level, componentPos)));
 
         // 反向：材料填充不可冲落；空条目不冲落。
         BlockPos icePos = origin.offset(2, 0, 0);
@@ -1729,53 +1729,53 @@ public final class FillingSelfTest {
         assertTrue("an empty cell is not washable",
             !FillingHelper.canBeWashedOut(level, emptyPos) && !FillingHelper.washOut(level, emptyPos));
 
-        for (BlockPos pos : new BlockPos[]{redstonePos, elementPos, icePos, emptyPos}) {
+        for (BlockPos pos : new BlockPos[]{redstonePos, componentPos, icePos, emptyPos}) {
             FillingExtras.set(level, pos, FillingExtra.EMPTY);
             level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         }
     }
 
     /** 元件子模型/贴图的产物断言：只含要求的部位，且侦测器没有整面。 */
-    private static void checkElementAssets() {        String repeater = liquidphase$resource(
-            "/assets/liquidphase/models/block/element_repeater_1tick_on.json");
-        assertTrue("element repeater model exists", repeater != null);
+    private static void checkComponentAssets() {        String repeater = liquidphase$resource(
+            "/assets/liquidphase/models/block/scheduled_tick_repeater_1tick_on.json");
+        assertTrue("component repeater model exists", repeater != null);
         if (repeater != null) {
-            assertTrue("element repeater renders no 2px smooth-stone base",
+            assertTrue("component repeater renders no 2px smooth-stone base",
                 !repeater.contains("smooth_stone") && !repeater.contains("#slab"));
-            assertTrue("element repeater renders no lock bar",
+            assertTrue("component repeater renders no lock bar",
                 !repeater.contains("#lock") && !repeater.contains("bedrock"));
-            assertTrue("element repeater renders a lit rod and the red bar",
-                repeater.contains("#lit") && repeater.contains("element_repeater_bar_on"));
-            assertTrue("element repeater geometry carries no cullface",
+            assertTrue("component repeater renders a lit rod and the red bar",
+                repeater.contains("#lit") && repeater.contains("scheduled_tick_repeater_bar_on"));
+            assertTrue("component repeater geometry carries no cullface",
                 !repeater.contains("\"cullface\""));
             int bars = liquidphase$countFaceTexture(repeater, "#bar");
-            assertTrue("element repeater red bar is split into 16 pixel cells (got " + bars + ")",
+            assertTrue("component repeater red bar is split into 16 pixel cells (got " + bars + ")",
                 bars == 16);
         }
         String comparator = liquidphase$resource(
-            "/assets/liquidphase/models/block/element_comparator_on_subtract.json");
-        assertTrue("element comparator model exists", comparator != null);
+            "/assets/liquidphase/models/block/scheduled_tick_comparator_on_subtract.json");
+        assertTrue("component comparator model exists", comparator != null);
         if (comparator != null) {
-            assertTrue("element comparator renders no smooth-stone base or lock bar",
+            assertTrue("component comparator renders no smooth-stone base or lock bar",
                 !comparator.contains("smooth_stone") && !comparator.contains("#slab")
                     && !comparator.contains("#lock") && !comparator.contains("bedrock"));
-            assertTrue("element comparator renders rods and the red bar",
-                comparator.contains("#lit") && comparator.contains("element_comparator_bar_on"));
-            assertTrue("element comparator red bar is split into 16 pixel cells (got "
+            assertTrue("component comparator renders rods and the red bar",
+                comparator.contains("#lit") && comparator.contains("scheduled_tick_comparator_bar_on"));
+            assertTrue("component comparator red bar is split into 16 pixel cells (got "
                     + liquidphase$countFaceTexture(comparator, "#bar") + ")",
                 liquidphase$countFaceTexture(comparator, "#bar") == 16);
         }
-        for (String name : new String[]{"element_repeater_bar", "element_repeater_bar_on",
-            "element_comparator_bar", "element_comparator_bar_on", "element_observer_front",
-            "element_observer_port", "element_observer_port_on"}) {
-            assertTrue("element texture " + name + " is shipped",
+        for (String name : new String[]{"scheduled_tick_repeater_bar", "scheduled_tick_repeater_bar_on",
+            "scheduled_tick_comparator_bar", "scheduled_tick_comparator_bar_on", "scheduled_tick_observer_front",
+            "scheduled_tick_observer_port", "scheduled_tick_observer_port_on"}) {
+            assertTrue("component texture " + name + " is shipped",
                 liquidphase$exists("/assets/liquidphase/textures/block/" + name + ".png"));
         }
         // locked 还原原版锁形（用户要求）：以原版 _locked 模型为来源——保留固定杆（z=2..4）
         // 与基岩锁存条（z=6..8，替换活动杆）；未锁定变体仍只有两根杆、不含锁存条。
         for (int delay = 1; delay <= 4; delay++) {
             for (boolean powered : new boolean[]{false, true}) {
-                String base = "element_repeater_" + delay + "tick" + (powered ? "_on" : "");
+                String base = "scheduled_tick_repeater_" + delay + "tick" + (powered ? "_on" : "");
                 String unlocked = liquidphase$resource("/assets/liquidphase/models/block/" + base + ".json");
                 String locked = liquidphase$resource(
                     "/assets/liquidphase/models/block/" + base + "_locked.json");
@@ -1809,7 +1809,7 @@ public final class FillingSelfTest {
         };
         for (String[] facing : facings) {
             for (boolean powered : new boolean[]{false, true}) {
-                String name = "element_observer" + facing[0] + (powered ? "_on" : "");
+                String name = "scheduled_tick_observer" + facing[0] + (powered ? "_on" : "");
                 String json = liquidphase$resource("/assets/liquidphase/models/block/" + name + ".json");
                 assertTrue("observer model " + name + " exists", json != null);
                 if (json == null) {
@@ -2760,7 +2760,7 @@ public final class FillingSelfTest {
         // （否则 barrier/告示牌这类隐形宿主上的红石外壳永远不被请求）。这些宿主自己的
         // blockstate 模型只有 particle 贴图、没有 elements，不会凭空多出几何。
         assertTrue(hostName + " is a filling host", FillingHelper.hasFillingProperty(invisibleHost.defaultBlockState()));
-        assertTrue(hostName + " always renders its model under scheme C (element presence lives in the side table)",
+        assertTrue(hostName + " always renders its model under scheme C (component presence lives in the side table)",
             invisibleHost.defaultBlockState().getRenderShape() == net.minecraft.world.level.block.RenderShape.MODEL);
         assertTrue("filled " + hostName + " renders its model",
             filledHost.getRenderShape() == net.minecraft.world.level.block.RenderShape.MODEL);
@@ -3090,11 +3090,11 @@ public final class FillingSelfTest {
         BlockPos supported = base.offset(28, 1, 34);
         level.setBlockAndUpdate(supported.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(supported, slab);
-        ElementBlocks.place(level, supported, slab, FillingExtra.Kind.REPEATER, Direction.WEST);
+        ScheduledTickComponents.place(level, supported, slab, FillingExtra.Kind.REPEATER, Direction.WEST);
         int repeaterExtra = FillingExtras.get(level, supported);
         level.destroyBlock(supported, false);
         BlockState kept = level.getBlockState(supported);
-        assertTrue("retention: supported element stays as a real repeater (got " + kept.getBlock() + ")",
+        assertTrue("retention: supported component stays as a real repeater (got " + kept.getBlock() + ")",
             kept.is(Blocks.REPEATER)
                 && kept.getValue(net.minecraft.world.level.block.RepeaterBlock.FACING) == Direction.WEST
                 && kept.getValue(net.minecraft.world.level.block.RepeaterBlock.DELAY)
@@ -3105,9 +3105,9 @@ public final class FillingSelfTest {
         BlockPos unsupported = base.offset(28, 2, 34);
         level.setBlockAndUpdate(unsupported.below(), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(unsupported, slab);
-        ElementBlocks.place(level, unsupported, slab, FillingExtra.Kind.REPEATER, Direction.WEST);
+        ScheduledTickComponents.place(level, unsupported, slab, FillingExtra.Kind.REPEATER, Direction.WEST);
         level.destroyBlock(unsupported, false);
-        assertTrue("retention: unsupported element is not forced into the cell (got "
+        assertTrue("retention: unsupported component is not forced into the cell (got "
                 + level.getBlockState(unsupported).getBlock() + ")",
             level.getBlockState(unsupported).isAir()
                 && FillingExtras.get(level, unsupported) == FillingExtra.EMPTY);
@@ -3671,7 +3671,7 @@ public final class FillingSelfTest {
             boolean waterAccepted = ((net.minecraft.world.level.block.LiquidBlockContainer) hostBlock)
                 .placeLiquid(level, pos, level.getBlockState(pos), Fluids.WATER.getSource(false));
             assertTrue("water stays on the container path; it enters empty hosts and washes out "
-                    + "washable entries (redstone/element) only, for " + currentName,
+                    + "washable entries (redstone/scheduled-tick component) only, for " + currentName,
                 waterAccepted == (currentName.equals("empty") || washableEntry));
             if (waterAccepted) {
                 assertTrue("water waterlogs the host after filling/washing it", level.getBlockState(pos)
@@ -3953,12 +3953,12 @@ public final class FillingSelfTest {
         assertTrue("lava cauldron is a liquid mine target", FillingTargeting.isLiquidMineTarget(level, lava));
     }
 
-    private static void checkElementClientLockMirror() {
-        // L（CL-1）：客户端不写 locked。判据落在实现上——`ElementBlocks.onUpdateShape` 的中继器
+    private static void checkComponentClientLockMirror() {
+        // L（CL-1）：客户端不写 locked。判据落在实现上——`ScheduledTickComponents.onUpdateShape` 的中继器
         // 分支对客户端直接返回，客户端 locked 只由服务端广播驱动。这里断言"服务端算、客户端不写"
         // 这条口径在代码里只有一处（避免以后又加回客户端写表）。
-        assertTrue("client never writes element state (locked is a server mirror)",
-            org.liquidphase.element.ElementBlocks.clientNeverWritesElementState());
+        assertTrue("client never writes component state (locked is a server mirror)",
+            org.liquidphase.scheduledtick.ScheduledTickComponents.clientNeverWritesComponentState());
     }
 
     // ------------------------------------------------------------------
@@ -3974,7 +3974,7 @@ public final class FillingSelfTest {
      *   <li>A4 装配/拆除后红石线连接态刷新。</li>
      * </ul>
      */
-    private static void checkElementNotifications(ServerLevel level, BlockPos origin) {
+    private static void checkComponentNotifications(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
 
         // A1：比较器填充 + **相邻**箱子。放物品进箱子 → 比较器填充必须排上 2 tick 的刻。
@@ -3984,8 +3984,8 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
         level.setBlockAndUpdate(compPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(compPos, slab);
-        assertTrue("A1: comparator element is placed in front of a chest",
-            ElementBlocks.place(level, compPos, slab, FillingExtra.Kind.COMPARATOR, Direction.SOUTH));
+        assertTrue("A1: comparator component is placed in front of a chest",
+            ScheduledTickComponents.place(level, compPos, slab, FillingExtra.Kind.COMPARATOR, Direction.SOUTH));
         var chest = level.getBlockEntity(chestPos);
         assertTrue("A1: chest block entity exists",
             chest instanceof net.minecraft.world.level.block.entity.ChestBlockEntity);
@@ -3994,7 +3994,7 @@ public final class FillingSelfTest {
             chestEntity.setChanged();
             // 原版链路末端就是 updateNeighbourForOutputSignal；这里直接调它（等价于容器变化）。
             level.updateNeighbourForOutputSignal(chestPos, Blocks.CHEST);
-            assertTrue("A1: a container change schedules the neighbouring comparator element "
+            assertTrue("A1: a container change schedules the neighbouring comparator component "
                     + "(willTick=" + level.getBlockTicks().willTickThisTick(compPos, Blocks.COMPARATOR) + ")",
                 level.getBlockTicks().willTickThisTick(compPos, Blocks.COMPARATOR)
                     || level.getBlockTicks().hasScheduledTick(compPos, Blocks.COMPARATOR));
@@ -4010,10 +4010,10 @@ public final class FillingSelfTest {
         FillingExtras.set(level, wireHost, FillingExtra.redstone(0));
         level.setBlockAndUpdate(observerPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(observerPos, slab);
-        assertTrue("A2: observer element is placed facing the redstone host",
-            ElementBlocks.place(level, observerPos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH));
+        assertTrue("A2: observer component is placed facing the redstone host",
+            ScheduledTickComponents.place(level, observerPos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH));
         FillingExtras.set(level, wireHost, FillingExtra.redstone(15));
-        assertTrue("A2: a redstone filling power change schedules the observer element",
+        assertTrue("A2: a redstone filling power change schedules the observer component",
             level.getBlockTicks().hasScheduledTick(observerPos, Blocks.OBSERVER));
         FillingExtras.set(level, observerPos, FillingExtra.EMPTY);
         FillingExtras.set(level, wireHost, FillingExtra.EMPTY);
@@ -4028,14 +4028,14 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(lockPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(lockPos, slab);
         assertTrue("A3: target repeater is placed",
-            ElementBlocks.place(level, lockPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH));
+            ScheduledTickComponents.place(level, lockPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH));
         int beforeLock = FillingExtras.get(level, lockPos);
         assertTrue("A3: the repeater is unlocked before its side diode appears",
             !FillingExtra.locked(beforeLock));
         level.setBlockAndUpdate(sidePos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(sidePos, slab);
         assertTrue("A3: side repeater is placed",
-            ElementBlocks.place(level, sidePos, slab, FillingExtra.Kind.REPEATER, Direction.EAST));
+            ScheduledTickComponents.place(level, sidePos, slab, FillingExtra.Kind.REPEATER, Direction.EAST));
         assertTrue("A3: an unpowered side diode does not lock (vanilla: alternate signal must be > 0)",
             !FillingExtra.locked(FillingExtras.get(level, lockPos)));
         FillingExtras.set(level, sidePos, FillingExtra.withPowered(FillingExtras.get(level, sidePos), true));
@@ -4056,16 +4056,16 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(wireSide, Blocks.REDSTONE_WIRE.defaultBlockState());
         // 孤立线会补十字，这里先在另一侧放红石块钉住方向。
         level.setBlockAndUpdate(wireSide.west(), Blocks.REDSTONE_BLOCK.defaultBlockState());
-        assertTrue("A4: removing the element clears the entry",
-            ElementBlocks.place(level, wireHostPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH)
-                && FillingExtra.isElement(FillingExtras.get(level, wireHostPos)));
+        assertTrue("A4: removing the component clears the entry",
+            ScheduledTickComponents.place(level, wireHostPos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH)
+                && FillingExtra.isScheduledTickComponent(FillingExtras.get(level, wireHostPos)));
         BlockState connected = level.getBlockState(wireSide);
-        assertTrue("A4: the wire connects to the newly placed element host",
+        assertTrue("A4: the wire connects to the newly placed component host",
             connected.getValue(BlockStateProperties.SOUTH_REDSTONE)
                 != net.minecraft.world.level.block.state.properties.RedstoneSide.NONE);
         FillingExtras.set(level, wireHostPos, FillingExtra.EMPTY);
         BlockState disconnected = level.getBlockState(wireSide);
-        assertTrue("A4: the wire stops connecting after the element is removed",
+        assertTrue("A4: the wire stops connecting after the component is removed",
             disconnected.getValue(BlockStateProperties.SOUTH_REDSTONE)
                 == net.minecraft.world.level.block.state.properties.RedstoneSide.NONE);
         FillingExtras.set(level, wireHostPos, FillingExtra.EMPTY);
@@ -4077,19 +4077,19 @@ public final class FillingSelfTest {
     /**
      * B：元件计划刻使用原版元件方块当 tick key，与宿主槽位分离。
      */
-    private static void checkElementTickChannel(ServerLevel level, BlockPos origin) {
+    private static void checkComponentTickChannel(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         BlockPos pos = origin;
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos, slab);
         assertTrue("B: repeater is placed",
-            ElementBlocks.place(level, pos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH));
-        assertTrue("B: element tick keys are the vanilla element blocks",
-            ElementBlocks.tickKey(FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false))
+            ScheduledTickComponents.place(level, pos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH));
+        assertTrue("B: component tick keys are the vanilla component blocks",
+            ScheduledTickComponents.tickKey(FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false))
                     == Blocks.REPEATER
-                && ElementBlocks.tickKey(FillingExtra.element(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, false, false))
+                && ScheduledTickComponents.tickKey(FillingExtra.scheduledTickComponent(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, false, false))
                     == Blocks.COMPARATOR
-                && ElementBlocks.tickKey(FillingExtra.element(FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false, false))
+                && ScheduledTickComponents.tickKey(FillingExtra.scheduledTickComponent(FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false, false))
                     == Blocks.OBSERVER);
         assertTrue("B: the tick key is never a filling host (no shared slot)",
             !FillingHelper.hasFillingProperty(Blocks.REPEATER.defaultBlockState())
@@ -4100,7 +4100,7 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(obs.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(obs, slab);
         assertTrue("B: observer is placed",
-            ElementBlocks.place(level, obs, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH));
+            ScheduledTickComponents.place(level, obs, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH));
         level.setBlockAndUpdate(obs.north(), Blocks.STONE.defaultBlockState());
         assertTrue("B: the observer pulse is scheduled on the observer slot",
             level.getBlockTicks().hasScheduledTick(obs, Blocks.OBSERVER)
@@ -4116,7 +4116,7 @@ public final class FillingSelfTest {
     /**
      * C：吸收真实元件方块 → 原样继承（含比较器 OutputSignal），不补初始结算。
      */
-    private static void checkElementAbsorptionInherit(ServerLevel level, BlockPos origin) {
+    private static void checkComponentAbsorptionInherit(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         // 比较器：端到端——方块实体里有 OutputSignal=9，宿主直接写进同一格触发改写层吸收。
         BlockPos pos = origin;
@@ -4219,34 +4219,34 @@ public final class FillingSelfTest {
     /**
      * D：计划刻优先级与 shouldPrioritize。
      */
-    private static void checkElementPriority(ServerLevel level, BlockPos origin) {
+    private static void checkComponentPriority(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         BlockPos pos = origin;
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos, slab);
-        int repeater = FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false);
+        int repeater = FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false);
         assertTrue("D: an isolated repeater uses HIGH (or VERY_HIGH when powered)",
-            ElementBlocks.checkPriorityForTest(level, pos, repeater) == net.minecraft.world.ticks.TickPriority.HIGH
-                && ElementBlocks.checkPriorityForTest(level, pos, FillingExtra.withPowered(repeater, true))
+            ScheduledTickComponents.checkPriorityForTest(level, pos, repeater) == net.minecraft.world.ticks.TickPriority.HIGH
+                && ScheduledTickComponents.checkPriorityForTest(level, pos, FillingExtra.withPowered(repeater, true))
                     == net.minecraft.world.ticks.TickPriority.VERY_HIGH);
         // 正前方（输出面 = SOUTH）放一个朝向不同的真实二极管 → EXTREMELY_HIGH。
         BlockPos front = pos.south();
         level.setBlockAndUpdate(front, Blocks.REPEATER.defaultBlockState()
             .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.EAST));
         assertTrue("D: a diode in front with a different facing raises the priority to EXTREMELY_HIGH",
-            ElementBlocks.shouldPrioritizeForTest(level, pos, repeater)
-                && ElementBlocks.checkPriorityForTest(level, pos, repeater)
+            ScheduledTickComponents.shouldPrioritizeForTest(level, pos, repeater)
+                && ScheduledTickComponents.checkPriorityForTest(level, pos, repeater)
                     == net.minecraft.world.ticks.TickPriority.EXTREMELY_HIGH);
         level.setBlockAndUpdate(front, Blocks.REPEATER.defaultBlockState()
             .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, Direction.SOUTH));
         assertTrue("D: a diode facing the same way keeps the normal priority",
-            !ElementBlocks.shouldPrioritizeForTest(level, pos, repeater));
+            !ScheduledTickComponents.shouldPrioritizeForTest(level, pos, repeater));
         // 旁路表里的二极管也要认。
         level.setBlockAndUpdate(front, Blocks.AIR.defaultBlockState());
         FillingExtras.set(level, front,
-            FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 0, false, false));
+            FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 0, false, false));
         assertTrue("D: a side-table diode in front also raises the priority",
-            ElementBlocks.shouldPrioritizeForTest(level, pos, repeater));
+            ScheduledTickComponents.shouldPrioritizeForTest(level, pos, repeater));
         FillingExtras.set(level, front, FillingExtra.EMPTY);
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos.below(), Blocks.AIR.defaultBlockState());
@@ -4260,7 +4260,7 @@ public final class FillingSelfTest {
         BlockPos vanillaFront = vanillaPos.south();
         level.setBlockAndUpdate(vanillaFront, slab);
         FillingExtras.set(level, vanillaFront,
-            FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.EAST, 0, false, false),
+            FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.EAST, 0, false, false),
             FillingExtras.Notify.NONE);
         try {
             java.lang.reflect.Method prioritize = net.minecraft.world.level.block.DiodeBlock.class
@@ -4274,7 +4274,7 @@ public final class FillingSelfTest {
             assertTrue("D: vanilla DiodeBlock.shouldPrioritize sees a differently-facing side-table diode in front",
                 prioritized);
             FillingExtras.set(level, vanillaFront,
-                FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.SOUTH, 0, false, false),
+                FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.SOUTH, 0, false, false),
                 FillingExtras.Notify.NONE);
             boolean sameFacing = (Boolean) prioritize.invoke(vanillaDiode, level, vanillaPos,
                 level.getBlockState(vanillaPos));
@@ -4292,23 +4292,23 @@ public final class FillingSelfTest {
     /**
      * E：比较器任意面连接；红石填充向上爬（元件不爬）。
      */
-    private static void checkElementWireConnections(ServerLevel level, BlockPos origin) {
+    private static void checkComponentWireConnections(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         // E1：比较器宿主的侧面（EAST）也要连——原版比较器 isSignalSource → 任意面都连。
         assertTrue("E1: comparator hosts connect on any face",
-            ElementBlocks.connectsOnFace(FillingExtra.element(FillingExtra.Kind.COMPARATOR, Direction.NORTH,
+            ScheduledTickComponents.connectsOnFace(FillingExtra.scheduledTickComponent(FillingExtra.Kind.COMPARATOR, Direction.NORTH,
                 0, false, false), Direction.EAST)
-                && ElementBlocks.connectsOnFace(FillingExtra.element(FillingExtra.Kind.COMPARATOR, Direction.NORTH,
+                && ScheduledTickComponents.connectsOnFace(FillingExtra.scheduledTickComponent(FillingExtra.Kind.COMPARATOR, Direction.NORTH,
                 0, false, false), Direction.UP));
         assertTrue("E1: repeaters stay axial (input/output only)",
-            ElementBlocks.connectsOnFace(FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.NORTH,
+            ScheduledTickComponents.connectsOnFace(FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.NORTH,
                 0, false, false), Direction.NORTH)
-                && !ElementBlocks.connectsOnFace(FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.NORTH,
+                && !ScheduledTickComponents.connectsOnFace(FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.NORTH,
                     0, false, false), Direction.EAST));
         assertTrue("E1: observers only connect on the observation face",
-            ElementBlocks.connectsOnFace(FillingExtra.element(FillingExtra.Kind.OBSERVER, Direction.NORTH,
+            ScheduledTickComponents.connectsOnFace(FillingExtra.scheduledTickComponent(FillingExtra.Kind.OBSERVER, Direction.NORTH,
                 0, false, false), Direction.NORTH)
-                && !ElementBlocks.connectsOnFace(FillingExtra.element(FillingExtra.Kind.OBSERVER, Direction.NORTH,
+                && !ScheduledTickComponents.connectsOnFace(FillingExtra.scheduledTickComponent(FillingExtra.Kind.OBSERVER, Direction.NORTH,
                     0, false, false), Direction.EAST));
 
         // E2：红石填充向上爬（原版 shouldConnectTo(state above) 只认红石线；红石填充是等价物）。
@@ -4334,12 +4334,12 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(diagonal, Blocks.OAK_STAIRS.defaultBlockState()
             .setValue(BlockStateProperties.HALF, net.minecraft.world.level.block.state.properties.Half.BOTTOM));
         FillingExtras.set(level, diagonal,
-            FillingExtra.element(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false));
-        BlockState wireAboveElement = Blocks.REDSTONE_WIRE.getStateForPlacement(
+            FillingExtra.scheduledTickComponent(FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false));
+        BlockState wireAboveComponent = Blocks.REDSTONE_WIRE.getStateForPlacement(
             liquidphase$context(level, Blocks.REDSTONE_WIRE, lower, Direction.UP));
-        assertTrue("E2: wires never climb up to an element host (not vanilla behaviour)",
-            wireAboveElement == null
-                || wireAboveElement.getValue(BlockStateProperties.EAST_REDSTONE)
+        assertTrue("E2: wires never climb up to a component host (not vanilla behaviour)",
+            wireAboveComponent == null
+                || wireAboveComponent.getValue(BlockStateProperties.EAST_REDSTONE)
                     != net.minecraft.world.level.block.state.properties.RedstoneSide.UP);
         FillingExtras.set(level, diagonal, FillingExtra.EMPTY);
         level.setBlockAndUpdate(diagonal, Blocks.AIR.defaultBlockState());
@@ -4354,29 +4354,29 @@ public final class FillingSelfTest {
      * 时刻还没被实体管理器索引，所以这里直接对**掉落函数的输出**做断言，再断言条目被清掉
      * （= 移除路径确实按掉落口径执行了）。
      */
-    private static void checkElementMiningSemantics(ServerLevel level, BlockPos origin) {
+    private static void checkComponentMiningSemantics(ServerLevel level, BlockPos origin) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         // G-硬度：中继器/比较器 instabreak（进度 1.0），侦测器按 3.0 的伪状态。
         BlockPos pos = origin;
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos, slab);
-        ElementBlocks.place(level, pos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
+        ScheduledTickComponents.place(level, pos, slab, FillingExtra.Kind.REPEATER, Direction.NORTH);
         int repeaterExtra = FillingExtras.get(level, pos);
         net.minecraft.server.level.ServerPlayer player = liquidphase$fakePlayer(level);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         assertTrue("G: repeater pseudo-state is instabreak (progress 1.0 without a tool)",
-            ElementBlocks.miningPseudoState(repeaterExtra) != null
-                && ElementBlocks.miningPseudoState(repeaterExtra).getDestroyProgress(player, level, pos) >= 1.0F);
+            ScheduledTickComponents.miningPseudoState(repeaterExtra) != null
+                && ScheduledTickComponents.miningPseudoState(repeaterExtra).getDestroyProgress(player, level, pos) >= 1.0F);
         assertTrue("G: observer pseudo-state requires the correct tool",
-            ElementBlocks.miningRequiresCorrectTool(
-                FillingExtra.element(FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false, false))
-                && !ElementBlocks.miningRequiresCorrectTool(repeaterExtra));
+            ScheduledTickComponents.miningRequiresCorrectTool(
+                FillingExtra.scheduledTickComponent(FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false, false))
+                && !ScheduledTickComponents.miningRequiresCorrectTool(repeaterExtra));
 
         // G-创造不掉：mine 里对 preventsBlockDrops() 直接返回（这里只验判定与清表）。
         BlockPos creativePos = origin.offset(1, 0, 0);
         level.setBlockAndUpdate(creativePos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(creativePos, slab);
-        ElementBlocks.place(level, creativePos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        ScheduledTickComponents.place(level, creativePos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH);
         player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
         int beforeCreative = liquidphase$countItemEntities(level, creativePos);
         FillingTargeting.mineFilling(player, level, creativePos, level.getBlockState(creativePos));
@@ -4391,7 +4391,7 @@ public final class FillingSelfTest {
         BlockPos observerToolPos = origin.offset(2, 0, 0);
         level.setBlockAndUpdate(observerToolPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(observerToolPos, slab);
-        ElementBlocks.place(level, observerToolPos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        ScheduledTickComponents.place(level, observerToolPos, slab, FillingExtra.Kind.OBSERVER, Direction.NORTH);
         int beforeNoPick = liquidphase$countItemEntities(level, observerToolPos);
         FillingTargeting.mineFilling(player, level, observerToolPos, level.getBlockState(observerToolPos));
         assertTrue("G: an observer drops nothing without the correct tool",
@@ -4403,13 +4403,13 @@ public final class FillingSelfTest {
         BlockPos dropPos = origin.offset(4, 0, 0);
         level.setBlockAndUpdate(dropPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(dropPos, slab);
-        ElementBlocks.place(level, dropPos, slab, FillingExtra.Kind.COMPARATOR, Direction.NORTH);
+        ScheduledTickComponents.place(level, dropPos, slab, FillingExtra.Kind.COMPARATOR, Direction.NORTH);
         int entryBefore = FillingExtras.get(level, dropPos);
         int itemsBefore = liquidphase$countItemEntities(level, dropPos);
         level.setBlock(dropPos, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         int itemsAfter = liquidphase$countItemEntities(level, dropPos);
         int entryAfter = FillingExtras.get(level, dropPos);
-        assertTrue("J: direct host replacement clears the element without popping an item (before="
+        assertTrue("J: direct host replacement clears the component without popping an item (before="
                 + itemsBefore + ", after=" + itemsAfter + ", entry="
                 + FillingExtra.describe(entryBefore) + " -> " + FillingExtra.describe(entryAfter) + ")",
             itemsAfter == itemsBefore && FillingExtra.isEmpty(entryAfter));
@@ -4417,10 +4417,10 @@ public final class FillingSelfTest {
         level.setBlockAndUpdate(dropPos.below(), Blocks.AIR.defaultBlockState());
 
         // 中继器条目在宿主被替换时同样掉落（覆盖 itemFor 的 three kinds）。
-        assertTrue("J: every element kind has a drop item",
-            !ElementBlocks.itemFor(FillingExtra.Kind.REPEATER).isEmpty()
-                && !ElementBlocks.itemFor(FillingExtra.Kind.COMPARATOR).isEmpty()
-                && !ElementBlocks.itemFor(FillingExtra.Kind.OBSERVER).isEmpty());
+        assertTrue("J: every component kind has a drop item",
+            !ScheduledTickComponents.itemFor(FillingExtra.Kind.REPEATER).isEmpty()
+                && !ScheduledTickComponents.itemFor(FillingExtra.Kind.COMPARATOR).isEmpty()
+                && !ScheduledTickComponents.itemFor(FillingExtra.Kind.OBSERVER).isEmpty());
     }
 
     private static int liquidphase$countItemEntities(ServerLevel level, BlockPos pos) {
@@ -4444,7 +4444,7 @@ public final class FillingSelfTest {
     /**
      * K：比较器的模拟量输入必须受"输入面露出"门控。
      */
-    private static void checkElementComparatorAnalogGating(ServerLevel level, BlockPos origin) {
+    private static void checkComponentComparatorAnalogGating(ServerLevel level, BlockPos origin) {
         BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
             .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
         // 输入面（NORTH）被下半楼梯的高半格完全盖住。
@@ -4456,10 +4456,10 @@ public final class FillingSelfTest {
             chest.setItem(0, new ItemStack(Blocks.STONE, 64));
         }
         assertTrue("K: comparator with a covered input face is placed",
-            ElementBlocks.place(level, pos, stair, FillingExtra.Kind.COMPARATOR, Direction.NORTH));
+            ScheduledTickComponents.place(level, pos, stair, FillingExtra.Kind.COMPARATOR, Direction.NORTH));
         int extra = FillingExtras.get(level, pos);
         assertTrue("K: the covered input face does not read the container's analog signal",
-            ElementBlocks.comparatorOutputForTest(level, pos, stair, extra) == 0);
+            ScheduledTickComponents.comparatorOutputForTest(level, pos, stair, extra) == 0);
         FillingExtras.set(level, pos, FillingExtra.EMPTY);
         level.setBlockAndUpdate(chestPos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
@@ -4635,7 +4635,7 @@ public final class FillingSelfTest {
         FluidState repeater = FillingFluids.stateOf(null,
             FillingExtra.encode(FillingExtra.Kind.REPEATER, 0, Direction.EAST, 1, false, true, true));
         FillingCapable slabCapable = (FillingCapable) slab.getBlock();
-        assertTrue("container writes exact element parameters",
+        assertTrue("container writes exact component parameters",
             slabCapable.placeLiquid(level, pos, level.getBlockState(pos), repeater)
                 && FillingExtra.kind(FillingExtras.get(level, pos)) == FillingExtra.Kind.REPEATER
                 && FillingExtra.facing(FillingExtras.get(level, pos)) == Direction.EAST
@@ -4682,15 +4682,15 @@ public final class FillingSelfTest {
         assertTrue("removeBlock materializes a redstone wire",
             level.getBlockState(wire).is(Blocks.REDSTONE_WIRE));
 
-        BlockPos element = origin.south();
-        level.setBlock(element.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+        BlockPos scheduledTick = origin.south();
+        level.setBlock(scheduledTick.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
-        level.setBlock(element, slab, Block.UPDATE_ALL);
-        FillingExtras.set(level, element,
+        level.setBlock(scheduledTick, slab, Block.UPDATE_ALL);
+        FillingExtras.set(level, scheduledTick,
             FillingExtra.encode(FillingExtra.Kind.REPEATER, 0, Direction.EAST, 0, false, false, false));
-        level.removeBlock(element, false);
+        level.removeBlock(scheduledTick, false);
         assertTrue("removeBlock materializes a repeater",
-            level.getBlockState(element).is(Blocks.REPEATER));
+            level.getBlockState(scheduledTick).is(Blocks.REPEATER));
 
         BlockPos unsupported = origin.south().east();
         level.setBlock(unsupported.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
@@ -4698,7 +4698,7 @@ public final class FillingSelfTest {
         FillingExtras.set(level, unsupported,
             FillingExtra.encode(FillingExtra.Kind.REPEATER, 0, Direction.EAST, 0, false, false, false));
         level.removeBlock(unsupported, false);
-        assertTrue("unsupported element is not left floating",
+        assertTrue("unsupported component is not left floating",
             level.getBlockState(unsupported).isAir());
 
         BlockPos direct = origin.north();

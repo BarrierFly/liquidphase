@@ -32,7 +32,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   <li>直接挖填充：破坏完成（destroyBlock）时若瞄准的是固体填充区域 → 只移除填充、掉落填充材料，
  *       宿主保留；挖掘速度已由 BlockStateBaseMixin 的 getDestroyProgress 按伪状态同步。</li>
  *   <li>拆元件（0.2.7，G）：按"是否瞄准元件"决定拆元件还是拆宿主；元件按自身硬度/工具/创造口径
- *       掉落（与 {@code ElementBlocks.mine} 同源）。</li>
+ *       掉落（与 {@code ScheduledTickComponents.mine} 同源）。</li>
  * </ul>
  * <p>
  * 元件与宿主同格：改写后的判定顺序是
@@ -81,7 +81,7 @@ public abstract class ServerPlayerGameModeMixin {
 
         // ① 瞄准元件 → 拆元件、宿主保留。遮挡判断用"元件是否被瞄准"而不是"格子里有没有元件"，
         //    这样拆宿主不再需要点两次（G-瞄准 (c)）。
-        if (FillingTargeting.isElementMineable(level, pos) && FillingTargeting.isElementTarget(this.player, level, pos)) {
+        if (FillingTargeting.isComponentMineable(level, pos) && FillingTargeting.isComponentTarget(this.player, level, pos)) {
             FillingTargeting.mineFilling(this.player, level, pos, state);
             cir.setReturnValue(true);
             return;

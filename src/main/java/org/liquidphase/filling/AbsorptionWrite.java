@@ -7,14 +7,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.ComparatorBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 
 /** 方案 A 的预写、合成路径与回滚助手。 */
 public final class AbsorptionWrite {
     private AbsorptionWrite() {}
 
     /** 在 setBlockState 删除 BE 之前读取比较器当前输出。 */
-    public static int observedElement(Level level, BlockPos pos, BlockState source, int extra) {
+    public static int observedComponent(Level level, BlockPos pos, BlockState source, int extra) {
         if (FillingExtra.kind(extra) == FillingExtra.Kind.COMPARATOR
             && level.getBlockEntity(pos) instanceof ComparatorBlockEntity entity) {
             extra = FillingExtra.withPower(extra, entity.getOutputSignal());
@@ -55,15 +55,15 @@ public final class AbsorptionWrite {
             org.liquidphase.redstone.RedstoneBlocks.setRedstoneFilling(level, pos, host);
             return true;
         }
-        if (!cell.isElement()) {
+        if (!cell.isScheduledTickComponent()) {
             return false;
         }
-        int extra = FillingExtra.element(FillingExtra.kind(cell.element()), FillingExtra.facing(cell.element()),
-            FillingExtra.delay(cell.element()), FillingExtra.subtractMode(cell.element()), false);
-        extra = FillingExtra.withLocked(extra, FillingExtra.locked(cell.element()));
+        int extra = FillingExtra.scheduledTickComponent(FillingExtra.kind(cell.scheduledTick()), FillingExtra.facing(cell.scheduledTick()),
+            FillingExtra.delay(cell.scheduledTick()), FillingExtra.subtractMode(cell.scheduledTick()), false);
+        extra = FillingExtra.withLocked(extra, FillingExtra.locked(cell.scheduledTick()));
         FillingExtras.set(level, pos, extra, FillingExtras.Notify.WORLD);
-        if (level instanceof ServerLevel serverLevel && ElementBlocks.shouldTurnOnOnPlace(serverLevel, pos, host, extra)) {
-            serverLevel.scheduleTick(pos, ElementBlocks.tickKey(extra), 1);
+        if (level instanceof ServerLevel serverLevel && ScheduledTickComponents.shouldTurnOnOnPlace(serverLevel, pos, host, extra)) {
+            serverLevel.scheduleTick(pos, ScheduledTickComponents.tickKey(extra), 1);
         }
         return true;
     }

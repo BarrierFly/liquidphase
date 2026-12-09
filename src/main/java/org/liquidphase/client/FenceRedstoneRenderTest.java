@@ -38,7 +38,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.liquidphase.LiquidPhase;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
@@ -102,12 +102,12 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             sp.getServer().runOnServer(server -> {
                 buildScene(server, bright, true);
                 buildScene(server, dark, false);
-                buildElementScene(server, bright);
+                buildScheduledTickScene(server, bright);
                 buildOverlayScene(server, bright);
             });
             // 侦测器是 2 tick 开、2 tick 关的脉冲：必须在脉冲窗口内读（中继器 2 tick 后也亮了）。
             context.waitTicks(3);
-            for (String line : sp.getServer().computeOnServer(server -> readBackElements(server, bright))) {
+            for (String line : sp.getServer().computeOnServer(server -> readBackComponents(server, bright))) {
                 LiquidPhase.LOGGER.info("[gametest] {}", line);
             }
             context.waitTicks(9);
@@ -123,7 +123,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                     failures.add(line);
                 }
             }
-            for (String line : context.computeOnClient(client -> inspectElements(client, bright))) {
+            for (String line : context.computeOnClient(client -> inspectComponents(client, bright))) {
                 LiquidPhase.LOGGER.info("[gametest] {}", line);
                 if (line.contains("FAIL")) {
                     failures.add(line);
@@ -188,9 +188,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             shot(context, sp, dark, -3.5, 1.0, 1.2, 0.5, 1.0, 4.5, "fence_redstone_power0");
             // 元件场景（x+36, z+20..22）：斜视近景 + 俯视，便于人工复核杆/红条/五官/输出口。
             shot(context, sp, bright.offset(36, 0, 20), 2.0, 1.4, 3.0, 0.5, 0.55, 1.0,
-                "element_oblique");
+                "scheduled_tick_oblique");
             shot(context, sp, bright.offset(36, 0, 20), 0.5, 2.6, 2.6, 0.5, 0.2, 1.0,
-                "element_topdown");
+                "scheduled_tick_topdown");
             // 侦测器是 facing=east：从东侧看观察面（五官），从西侧看输出口。
             shot(context, sp, bright.offset(36, 0, 20), 3.0, 1.1, 1.5, 0.5, 0.6, 1.5,
                 "observer_face_east");
@@ -198,10 +198,10 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 "observer_port_west");
             // 下半楼梯上的中继器：杆/红条横跨台阶，用于人工复核逐像素落差。
             shot(context, sp, bright.offset(36, 0, 23), 2.2, 1.4, 3.0, 0.5, 0.8, 0.5,
-                "element_stair");
+                "scheduled_tick_stair");
             // 锁定中继器（z+25）：原版锁形（基岩锁条 + 固定杆）近景，便于人工复核。
             shot(context, sp, bright.offset(36, 0, 25), 2.2, 1.4, 2.6, 0.5, 0.6, 0.5,
-                "element_locked");
+                "scheduled_tick_locked");
             // 透明度分离：冰（半透明填充）落在下半砖上、黑曜石（不透明填充）落在玻璃板上。
             shot(context, sp, bright.offset(36, 0, 30), 2.0, 1.4, 2.6, 0.5, 0.6, 1.0,
                 "overlay_translucency");
@@ -350,7 +350,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
     }
 
     /** 元件场景：三个下半砖，各放一个侦测器/中继器/比较器元件（方案 C）。 */
-    private static void buildElementScene(MinecraftServer server, BlockPos origin) {
+    private static void buildScheduledTickScene(MinecraftServer server, BlockPos origin) {
         ServerLevel level = server.getLevel(Level.OVERWORLD);
         if (level == null) {
             return;
@@ -375,7 +375,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             }
             BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
             level.setBlockAndUpdate(pos, slab);
-            org.liquidphase.element.ElementBlocks.place(level, pos, slab, kinds[i], facings[i]);
+            org.liquidphase.scheduledtick.ScheduledTickComponents.place(level, pos, slab, kinds[i], facings[i]);
         }
         // 第 4 个：下半楼梯（台阶升向北侧）。中继器朝 EAST，两根杆与红条横跨台阶边界，
         // 用来验证"每个 1/16 像素列各自搭在宿主顶面"（北侧杆/红条应抬到 y=1.0）。
@@ -384,7 +384,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
         level.setBlockAndUpdate(stairPos.below(), Blocks.SMOOTH_STONE.defaultBlockState());
         level.setBlockAndUpdate(stairPos, stair);
-        org.liquidphase.element.ElementBlocks.place(
+        org.liquidphase.scheduledtick.ScheduledTickComponents.place(
             level, stairPos, stair, org.liquidphase.filling.FillingExtra.Kind.REPEATER, Direction.EAST);
         // 中继器输入：facing 侧放红石块，2 tick 后 powered。
         BlockPos repeaterPos = origin.offset(36, 0, 20);
@@ -412,9 +412,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             }
             level.setBlockAndUpdate(pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
         }
-        ElementBlocks.place(level, lockedPos, level.getBlockState(lockedPos),
+        ScheduledTickComponents.place(level, lockedPos, level.getBlockState(lockedPos),
             org.liquidphase.filling.FillingExtra.Kind.REPEATER, Direction.NORTH);
-        ElementBlocks.place(level, plainPos, level.getBlockState(plainPos),
+        ScheduledTickComponents.place(level, plainPos, level.getBlockState(plainPos),
             org.liquidphase.filling.FillingExtra.Kind.REPEATER, Direction.NORTH);
         level.setBlockAndUpdate(lockedPos.east().below(), Blocks.SMOOTH_STONE.defaultBlockState());
         level.setBlockAndUpdate(lockedPos.east(), Blocks.REPEATER.defaultBlockState()
@@ -519,7 +519,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         return out;
     }
 
-    private static List<String> readBackElements(MinecraftServer server, BlockPos origin) {        ServerLevel level = server.getLevel(Level.OVERWORLD);
+    private static List<String> readBackComponents(MinecraftServer server, BlockPos origin) {        ServerLevel level = server.getLevel(Level.OVERWORLD);
         List<String> out = new ArrayList<>();
         if (level == null) {
             return out;
@@ -527,23 +527,23 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         for (int i = 0; i < 4; i++) {
             BlockPos pos = origin.offset(36, 0, 20 + i);
             int extra = FillingExtras.get(level, pos);
-            out.add("element z=%d block=%s extra=%s".formatted(
+            out.add("component z=%d block=%s extra=%s".formatted(
                 20 + i, BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()),
                 FillingExtra.describe(extra)));
-            if (!FillingExtra.isElement(extra)) {
-                out.add("element z=%d FAIL no element entry".formatted(20 + i));
+            if (!FillingExtra.isScheduledTickComponent(extra)) {
+                out.add("component z=%d FAIL no component entry".formatted(20 + i));
             }
             if (i == 0 && !FillingExtra.powered(extra)) {
-                out.add("element z=%d FAIL repeater did not turn on (input redstone block)".formatted(20 + i));
+                out.add("component z=%d FAIL repeater did not turn on (input redstone block)".formatted(20 + i));
             }
             if (i == 1 && !FillingExtra.powered(extra)) {
-                out.add("element z=%d FAIL observer did not flip on a facing-neighbour change".formatted(20 + i));
+                out.add("component z=%d FAIL observer did not flip on a facing-neighbour change".formatted(20 + i));
             }
         }
         return out;
     }
 
-    private static List<String> inspectElements(Minecraft mc, BlockPos origin) {
+    private static List<String> inspectComponents(Minecraft mc, BlockPos origin) {
         List<String> out = new ArrayList<>();
         BlockModelShaper shaper = mc.getBlockRenderer().getBlockModelShaper();
         TextureAtlas atlas = (TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
@@ -555,7 +555,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             BlockState state = mc.level.getBlockState(pos);
             BlockStateModel model = shaper.getBlockModel(state);
             int[] hostQuads = {0};
-            int[] elementQuads = {0};
+            int[] componentQuads = {0};
             double[] minY = {Double.MAX_VALUE};
             double[] maxY = {-Double.MAX_VALUE};
             boolean[] hasRod = {false};
@@ -567,7 +567,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             java.util.Set<Direction> portFaces = new java.util.HashSet<>();
             java.util.Set<Integer> levels = new java.util.HashSet<>();
             List<String> hostSprites = new ArrayList<>();
-            List<String> elementSprites = new ArrayList<>();
+            List<String> componentSprites = new ArrayList<>();
             double[] hostMinY = {Double.MAX_VALUE};
             double[] hostMaxY = {-Double.MAX_VALUE};
             List<String> forbidden = new ArrayList<>();
@@ -579,9 +579,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             mesh.forEachMutable(quad -> {
                 TextureAtlasSprite sprite = spriteFinder.find(quad);
                 String name = sprite == null ? "" : sprite.contents().name().toString();
-                boolean elementSprite = name.contains(expected[index])
+                boolean componentSprite = name.contains(expected[index])
                     || ((index != 1) && name.contains("redstone_torch"));
-                if (!elementSprite) {
+                if (!componentSprite) {
                     hostQuads[0]++;
                     if (!hostSprites.contains(name)) {
                         hostSprites.add(name);
@@ -592,9 +592,9 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                     }
                     return;
                 }
-                elementQuads[0]++;
-                if (!elementSprites.contains(name)) {
-                    elementSprites.add(name);
+                componentQuads[0]++;
+                if (!componentSprites.contains(name)) {
+                    componentSprites.add(name);
                 }
                 hasRod[0] |= name.contains("redstone_torch");
                 hasBar[0] |= name.contains("_bar");
@@ -621,65 +621,65 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 levels.add((int) Math.round(quadMinY * 16.0));
             });
             int clientExtra = FillingExtras.get(mc.level, pos);
-            out.add(("element z=%d pos=%s clientExtra=%s hostQuads=%d elementQuads=%d y=[%.4f,%.4f]"
-                    + " hostSprites=%s elementSprites=%s hostY=[%.4f,%.4f]")
+            out.add(("component z=%d pos=%s clientExtra=%s hostQuads=%d componentQuads=%d y=[%.4f,%.4f]"
+                    + " hostSprites=%s componentSprites=%s hostY=[%.4f,%.4f]")
                 .formatted(20 + i, pos, FillingExtra.describe(clientExtra), hostQuads[0],
-                    elementQuads[0], minY[0], maxY[0], hostSprites, elementSprites,
+                    componentQuads[0], minY[0], maxY[0], hostSprites, componentSprites,
                     hostMinY[0], hostMaxY[0]));
-            if (elementQuads[0] == 0) {
-                out.add("element z=%d FAIL no element_* quad emitted".formatted(20 + i));
+            if (componentQuads[0] == 0) {
+                out.add("component z=%d FAIL no component quad emitted".formatted(20 + i));
             }
             if (!forbidden.isEmpty()) {
-                out.add("element z=%d FAIL renders a forbidden base/side face %s"
+                out.add("component z=%d FAIL renders a forbidden base/side face %s"
                     .formatted(20 + i, forbidden));
             }
             if (i == 1) {
                 // 侦测器：16×16 面固定在方块内，不做地形抬升。
                 if (!hasObserverFront[0] || !hasObserverPort[0]) {
-                    out.add("element z=%d FAIL observer must render both 五官 and 输出口 (front=%s port=%s)"
+                    out.add("component z=%d FAIL observer must render both 五官 and 输出口 (front=%s port=%s)"
                         .formatted(20 + i, hasObserverFront[0], hasObserverPort[0]));
                 }
                 if (minY[0] < -SHELL_SLACK || minY[0] > 0.05) {
-                    out.add("element z=%d FAIL observer geometry must stay fixed in the block (minY=%.4f)"
+                    out.add("component z=%d FAIL observer geometry must stay fixed in the block (minY=%.4f)"
                         .formatted(20 + i, minY[0]));
                 }
                 // 双面平面：五官与输出口都必须同时发朝外 + 朝内两个 quad
                 //（场景 facing=east：五官朝外=EAST/朝内=WEST，输出口朝外=WEST/朝内=EAST）。
                 if (!frontFaces.contains(Direction.EAST) || !frontFaces.contains(Direction.WEST)) {
-                    out.add("element z=%d FAIL observer front plane must be double-sided (nominal faces=%s)"
+                    out.add("component z=%d FAIL observer front plane must be double-sided (nominal faces=%s)"
                         .formatted(20 + i, frontFaces));
                 }
                 if (!portFaces.contains(Direction.EAST) || !portFaces.contains(Direction.WEST)) {
-                    out.add("element z=%d FAIL observer port plane must be double-sided (nominal faces=%s)"
+                    out.add("component z=%d FAIL observer port plane must be double-sided (nominal faces=%s)"
                         .formatted(20 + i, portFaces));
                 }
             } else {
                 // 中继器/比较器：杆 + 红条，逐像素坐在宿主顶面上。
                 if (!hasRod[0] || !hasBar[0]) {
-                    out.add("element z=%d FAIL repeater/comparator must render rods and the red bar (rod=%s bar=%s)"
+                    out.add("component z=%d FAIL repeater/comparator must render rods and the red bar (rod=%s bar=%s)"
                         .formatted(20 + i, hasRod[0], hasBar[0]));
                 }
                 if (minY[0] < 0.5 - SHELL_SLACK) {
-                    out.add("element z=%d FAIL element geometry sank into the host (minY=%.4f)"
+                    out.add("component z=%d FAIL component geometry sank into the host (minY=%.4f)"
                         .formatted(20 + i, minY[0]));
                 }
             }
             if (i == 3) {
                 // 下半楼梯：北侧（高半格）的杆/红条必须被抬到 y=1.0，南侧留在 y=0.5。
                 if (maxY[0] <= 1.0) {
-                    out.add("element z=%d FAIL stair upper-step pixels were not lifted (maxY=%.4f)"
+                    out.add("component z=%d FAIL stair upper-step pixels were not lifted (maxY=%.4f)"
                         .formatted(20 + i, maxY[0]));
                 }
                 if (levels.size() < 2) {
-                    out.add("element z=%d FAIL stair element has a single height level %s"
+                    out.add("component z=%d FAIL stair component has a single height level %s"
                         .formatted(20 + i, levels));
                 }
                 if (maxY[0] > 1.0 + 7.0 / 16.0 + SHELL_SLACK) {
-                    out.add("element z=%d FAIL stair element overshoots its rod height (maxY=%.4f)"
+                    out.add("component z=%d FAIL stair component overshoots its rod height (maxY=%.4f)"
                         .formatted(20 + i, maxY[0]));
                 }
             } else if (maxY[0] > 1.0 + SHELL_SLACK) {
-                out.add("element z=%d FAIL element geometry escapes the block (maxY=%.4f)"
+                out.add("component z=%d FAIL component geometry escapes the block (maxY=%.4f)"
                     .formatted(20 + i, maxY[0]));
             }
         }
@@ -720,7 +720,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             int extra = FillingExtras.get(mc.level, pos);
             out.add("locked-repeater %s pos=%s extra=%s".formatted(
                 which == 0 ? "locked" : "plain", pos, FillingExtra.describe(extra)));
-            if (which == 0 && (!FillingExtra.isElement(extra) || !FillingExtra.locked(extra))) {
+            if (which == 0 && (!FillingExtra.isScheduledTickComponent(extra) || !FillingExtra.locked(extra))) {
                 out.add("locked-repeater locked FAIL entry is not locked (got "
                     + FillingExtra.describe(extra) + ")");
             }
@@ -846,7 +846,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         switch (kind) {
             case MATERIAL -> level.setBlockAndUpdate(pos, FillingHelper.withFilling(host, Filling.OBSIDIAN));
             case REDSTONE -> RedstoneBlocks.setRedstoneFillingExact(level, pos, host, 7);
-            case ELEMENT -> ElementBlocks.place(level, pos, host, FillingExtra.Kind.REPEATER, Direction.NORTH);
+            case ELEMENT -> ScheduledTickComponents.place(level, pos, host, FillingExtra.Kind.REPEATER, Direction.NORTH);
         }
     }
 
@@ -882,7 +882,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         return switch (kind) {
             case MATERIAL -> FillingHelper.getFilling(state) == Filling.OBSIDIAN;
             case REDSTONE -> FillingExtra.isRedstone(extra);
-            case ELEMENT -> FillingExtra.isElement(extra);
+            case ELEMENT -> FillingExtra.isScheduledTickComponent(extra);
         };
     }
 
@@ -914,7 +914,7 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
             return switch (kind) {
                 case MATERIAL, REDSTONE -> FillingTargeting.isFillingTarget(player, level, pos);
-                case ELEMENT -> FillingTargeting.isElementTarget(player, level, pos);
+                case ELEMENT -> FillingTargeting.isComponentTarget(player, level, pos);
             };
         });
         out.add("removal " + name + " before: state=" + context.computeOnClient(client ->
@@ -1137,8 +1137,8 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             ServerLevel level = server.getLevel(Level.OVERWORLD);
             return level == null ? FillingExtra.EMPTY : FillingExtras.get(level, pos);
         });
-        if (!FillingExtra.isElement(before)) {
-            return "rebuild FAIL no element entry at " + pos + " (got " + FillingExtra.describe(before) + ")";
+        if (!FillingExtra.isScheduledTickComponent(before)) {
+            return "rebuild FAIL no component entry at " + pos + " (got " + FillingExtra.describe(before) + ")";
         }
         // 服务端只改旁路表里的元件档位（DELAY）：不改方块状态、不写死任何会被邻居重算的字段。
         sp.getServer().runOnServer(server -> {

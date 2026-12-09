@@ -6,7 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
 import org.spongepowered.asm.mixin.Mixin;
@@ -30,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <ul>
  *   <li>原版用 {@code Level.neighborChanged(state, pos, block, orientation, false)}，那会走到
  *       比较器的 {@code neighborChanged} 里；我们等价地直接调
- *       {@link ElementBlocks#neighborChanged}（它自己带 {@code willTickThisTick} 守卫）；</li>
+ *       {@link ScheduledTickComponents#neighborChanged}（它自己带 {@code willTickThisTick} 守卫）；</li>
  *   <li>原版这条链**只对四水平方向**（{@code Direction.Plane.HORIZONTAL}）生效，上下不触发。</li>
  * </ul>
  */
@@ -38,7 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LevelUpdateNeighbourForOutputSignalMixin {
 
     @Inject(method = "updateNeighbourForOutputSignal", at = @At("TAIL"))
-    private void liquidphase$bridgeComparatorElements(BlockPos pos, net.minecraft.world.level.block.Block changedBlock,
+    private void liquidphase$bridgeComparatorComponents(BlockPos pos, net.minecraft.world.level.block.Block changedBlock,
                                                       CallbackInfo ci) {
         Level level = (Level) (Object) this;
         if (!(level instanceof ServerLevel serverLevel)) {
@@ -49,15 +49,15 @@ public abstract class LevelUpdateNeighbourForOutputSignalMixin {
             if (!level.hasChunkAt(neighbourPos)) {
                 continue;
             }
-            liquidphase$notifyComparatorElement(serverLevel, neighbourPos);
+            liquidphase$notifyComparatorComponent(serverLevel, neighbourPos);
             BlockState neighbour = level.getBlockState(neighbourPos);
             if (neighbour.isRedstoneConductor(level, neighbourPos)) {
-                liquidphase$notifyComparatorElement(serverLevel, neighbourPos.relative(direction));
+                liquidphase$notifyComparatorComponent(serverLevel, neighbourPos.relative(direction));
             }
         }
     }
 
-    private static void liquidphase$notifyComparatorElement(ServerLevel level, BlockPos pos) {
+    private static void liquidphase$notifyComparatorComponent(ServerLevel level, BlockPos pos) {
         int extra = FillingExtras.get(level, pos);
         if (FillingExtra.kind(extra) != FillingExtra.Kind.COMPARATOR) {
             return;
@@ -66,6 +66,6 @@ public abstract class LevelUpdateNeighbourForOutputSignalMixin {
         if (state.isAir()) {
             return;
         }
-        ElementBlocks.neighborChanged(level, pos, state, extra);
+        ScheduledTickComponents.neighborChanged(level, pos, state, extra);
     }
 }

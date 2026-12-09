@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingAbsorption;
 import org.liquidphase.filling.FillingCapable;
@@ -69,8 +69,8 @@ public abstract class BlockItemMixin {
         // (e) 元件装配：普通右键宿主 → 写入元件填充；潜行右键 → 原版"放在宿主上面一格"。
         // 与材料/红石粉同构：先看命中格，再看落点格（点旁边的方块让元件"落进"宿主格）。
         // 0.2.5 及以前只认命中格，且要求有玩家；这两处都是"元件比材料少一条组装路径"的来源。
-        if (liquidphase$assembleElement(level, context, hitPos)
-            || (!landedPos.equals(hitPos) && liquidphase$assembleElement(level, context, landedPos))) {
+        if (liquidphase$assembleComponent(level, context, hitPos)
+            || (!landedPos.equals(hitPos) && liquidphase$assembleComponent(level, context, landedPos))) {
             cir.setReturnValue(liquidphase$success(level));
             return;
         }
@@ -89,8 +89,8 @@ public abstract class BlockItemMixin {
      * "放在宿主上面一格"，保留需要真实元件方块的情况）。
      * <p>
      * 这条路径与红石粉/材料物品的落点吸收<b>同源</b>：宿主判定问
-     * {@link ElementBlocks#hasCavity}（内部就是 {@link FillingHelper#canAcceptExtra}），
-     * 写入问 {@link ElementBlocks#place}。
+     * {@link ScheduledTickComponents#hasCavity}（内部就是 {@link FillingHelper#canAcceptExtra}），
+     * 写入问 {@link ScheduledTickComponents#place}。
      * <p>
      * <b>0.2.6 修正的两处不对称</b>（都是"元件比材料/红石粉少一条组装路径"）：
      * <ol>
@@ -103,17 +103,17 @@ public abstract class BlockItemMixin {
      *       宿主格也能装配（以前只认命中格，材料能做的这个手势元件做不到）。</li>
      * </ol>
      */
-    private boolean liquidphase$assembleElement(Level level, BlockPlaceContext context, BlockPos pos) {
+    private boolean liquidphase$assembleComponent(Level level, BlockPlaceContext context, BlockPos pos) {
         Player player = context.getPlayer();
         if (player != null && player.isShiftKeyDown()) {
             return false;
         }
-        FillingExtra.Kind kind = ElementBlocks.kindOfItem(context.getItemInHand());
+        FillingExtra.Kind kind = ScheduledTickComponents.kindOfItem(context.getItemInHand());
         if (kind == FillingExtra.Kind.NONE) {
             return false;
         }
         BlockState target = level.getBlockState(pos);
-        if (!(target.getBlock() instanceof FillingCapable) || !ElementBlocks.hasCavity(level, pos, target)) {
+        if (!(target.getBlock() instanceof FillingCapable) || !ScheduledTickComponents.hasCavity(level, pos, target)) {
             return false;
         }
         // 朝向：中继器/比较器取水平朝向的对面；侦测器取 getNearestLookingDirection（含上/下），
@@ -128,7 +128,7 @@ public abstract class BlockItemMixin {
         } else {
             facing = context.getHorizontalDirection().getOpposite();
         }
-        if (!ElementBlocks.place(level, pos, target, kind, facing)) {
+        if (!ScheduledTickComponents.place(level, pos, target, kind, facing)) {
             return false;
         }
         if (!level.isClientSide()) {

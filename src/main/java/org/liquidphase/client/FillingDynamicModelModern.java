@@ -38,7 +38,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.liquidphase.element.ElementRenderSupport;
+import org.liquidphase.scheduledtick.ScheduledTickRenderSupport;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.filling.FillingHelper;
@@ -75,17 +75,17 @@ public final class FillingDynamicModelModern {
         }
         for (int delay = 1; delay <= 4; delay++) {
             for (int variant = 0; variant < 4; variant++) {
-                ids[i++] = "block/element_repeater_" + delay + "tick"
+                ids[i++] = "block/scheduled_tick_repeater_" + delay + "tick"
                     + ((variant & 1) != 0 ? "_on" : "") + ((variant & 2) != 0 ? "_locked" : "");
             }
         }
         for (int variant = 0; variant < 4; variant++) {
-            ids[i++] = "block/element_comparator" + ((variant & 1) != 0 ? "_on" : "")
+            ids[i++] = "block/scheduled_tick_comparator" + ((variant & 1) != 0 ? "_on" : "")
                 + ((variant & 2) != 0 ? "_subtract" : "");
         }
         for (String suffix : facings) {
-            ids[i++] = "block/element_observer" + suffix;
-            ids[i++] = "block/element_observer" + suffix + "_on";
+            ids[i++] = "block/scheduled_tick_observer" + suffix;
+            ids[i++] = "block/scheduled_tick_observer" + suffix + "_on";
         }
         // 材料填充覆盖层（0.2.5）：由动态模型发射，逐 quad 选图层。
         for (String overlay : overlays) {
@@ -188,14 +188,14 @@ public final class FillingDynamicModelModern {
             // 材料填充覆盖层（0.2.5）：逐 quad 选图层（冰/霜冰→TRANSLUCENT、黑曜石→CUTOUT）。
             emitOverlay(emitter, state);
             int extra = FillingExtras.get(view, pos);
-            if (!ElementRenderSupport.hasGeometry(extra)) {
+            if (!ScheduledTickRenderSupport.hasGeometry(extra)) {
                 return;
             }
-            Object part = this.parts.get(ElementRenderSupport.subModelPath(extra));
+            Object part = this.parts.get(ScheduledTickRenderSupport.subModelPath(extra));
             if (part == null) {
                 return;
             }
-            if (!FillingExtra.isElement(extra)) {
+            if (!FillingExtra.isScheduledTickComponent(extra)) {
                 //? if 26.3 {
                 /*((FabricBlockStateModelPart) part).emitQuads(emitter, direction -> false);
                  *///?} else {
@@ -213,8 +213,8 @@ public final class FillingDynamicModelModern {
                 return;
             }
             VoxelShape shape = state.getCollisionShape(view, pos, CollisionContext.empty());
-            float yaw = ElementRenderSupport.yawDegrees(extra);
-            emitter.pushTransform(quad -> transformElement(quad, shape, yaw));
+            float yaw = ScheduledTickRenderSupport.yawDegrees(extra);
+            emitter.pushTransform(quad -> transformComponent(quad, shape, yaw));
             try {
                 //? if 26.3 {
                 /*((FabricBlockStateModelPart) part).emitQuads(emitter, direction -> false);
@@ -235,20 +235,20 @@ public final class FillingDynamicModelModern {
          * （静态 blockstate part 只能整块状态一个图层，这就是 0.2.4 及以前冰变死白、
          * 玻璃宿主上的黑曜石被拖进排序层的原因）。
          * <p>
-         * 覆盖层子模型只有一条 element、没有变体，直接用 {@code emitQuads} 发，
+         * 覆盖层子模型只有一条 model element（几何元素）、没有变体，直接用 {@code emitQuads} 发，
          * 不需要世界与坐标（它也不带 tint/cullface）。
          */
         private void emitOverlay(QuadEmitter emitter, BlockState state) {
-            String overlayId = ElementRenderSupport.overlayModelId(state);
+            String overlayId = ScheduledTickRenderSupport.overlayModelId(state);
             if (overlayId == null) {
                 return;
             }
-            Object part = this.parts.get(ElementRenderSupport.stripNamespace(overlayId));
+            Object part = this.parts.get(ScheduledTickRenderSupport.stripNamespace(overlayId));
             if (part == null) {
                 return;
             }
-            ElementRenderSupport.OverlayLayer layer = ElementRenderSupport.overlayLayer(state);
-            ChunkSectionLayer chunkLayer = layer == ElementRenderSupport.OverlayLayer.TRANSLUCENT
+            ScheduledTickRenderSupport.OverlayLayer layer = ScheduledTickRenderSupport.overlayLayer(state);
+            ChunkSectionLayer chunkLayer = layer == ScheduledTickRenderSupport.OverlayLayer.TRANSLUCENT
                 ? ChunkSectionLayer.TRANSLUCENT : ChunkSectionLayer.CUTOUT;
             //? if 26.3 {
             /*emitter.pushTransform(quad -> {
@@ -276,14 +276,14 @@ public final class FillingDynamicModelModern {
         @Override
         public Object createGeometryKey(BlockAndTintGetter view, BlockPos pos, BlockState state, RandomSource random) {
             int extra = FillingExtras.get(view, pos);
-            String overlay = ElementRenderSupport.overlayModelId(state);
-            if (!ElementRenderSupport.hasGeometry(extra) && overlay == null) {
+            String overlay = ScheduledTickRenderSupport.overlayModelId(state);
+            if (!ScheduledTickRenderSupport.hasGeometry(extra) && overlay == null) {
                 return null;
             }
             // 只有中继器/比较器依赖宿主形状；侦测器固定在方块内，形状变化不应导致重画。
-            VoxelShape shape = ElementRenderSupport.terrainLift(extra)
+            VoxelShape shape = ScheduledTickRenderSupport.terrainLift(extra)
                 ? state.getCollisionShape(view, pos, CollisionContext.empty()) : null;
-            return new ElementRenderSupport.GeometryKey(extra, pos.asLong(),
+            return new ScheduledTickRenderSupport.GeometryKey(extra, pos.asLong(),
                 shape == null ? 0 : System.identityHashCode(shape), overlay);
         }
     }
@@ -299,7 +299,7 @@ public final class FillingDynamicModelModern {
      * 同一根杆/红条内部允许逐列落差。侧立面用面法线朝内偏移半格取样，避免正好落在
      * 像素边界上取到相邻列。
      */
-    private static boolean transformElement(MutableQuadView quad, VoxelShape shape, float yawDegrees) {
+    private static boolean transformComponent(MutableQuadView quad, VoxelShape shape, float yawDegrees) {
         double yawRadians = Math.toRadians(yawDegrees);
         float cosY = (float) Math.cos(yawRadians);
         float sinY = (float) Math.sin(yawRadians);
@@ -326,7 +326,7 @@ public final class FillingDynamicModelModern {
                 rx -= nx * INWARD;
                 rz -= nz * INWARD;
             }
-            lift = (float) ElementRenderSupport.columnTop(shape, rx, rz);
+            lift = (float) ScheduledTickRenderSupport.columnTop(shape, rx, rz);
         }
         // 只改顶点位置不够：法线与朝向面一并旋转，否则光照会按模型空间的方向算。
         net.minecraft.core.Direction rotatedFace = rotateDirection(quad.nominalFace(), cosY, sinY);

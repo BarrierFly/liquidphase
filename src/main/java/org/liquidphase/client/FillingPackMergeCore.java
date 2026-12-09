@@ -57,24 +57,24 @@ public final class FillingPackMergeCore {
      * 引用了就说明"获胜定义自带填充部件"，无需（也不应）再合并——重复追加部件
      * 会让 multipart 把同一覆盖层画两遍。
      */
-    public static boolean referencesLiquidfilling(JsonElement element) {
-        if (element == null) {
+    public static boolean referencesLiquidfilling(JsonElement json) {
+        if (json == null) {
             return false;
         }
-        if (element.isJsonPrimitive()) {
-            JsonPrimitive primitive = element.getAsJsonPrimitive();
+        if (json.isJsonPrimitive()) {
+            JsonPrimitive primitive = json.getAsJsonPrimitive();
             return primitive.isString() && primitive.getAsString().startsWith("liquidphase:");
         }
-        if (element.isJsonObject()) {
-            for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+        if (json.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject().entrySet()) {
                 if (referencesLiquidfilling(entry.getValue())) {
                     return true;
                 }
             }
             return false;
         }
-        if (element.isJsonArray()) {
-            for (JsonElement item : element.getAsJsonArray()) {
+        if (json.isJsonArray()) {
+            for (JsonElement item : json.getAsJsonArray()) {
                 if (referencesLiquidfilling(item)) {
                     return true;
                 }

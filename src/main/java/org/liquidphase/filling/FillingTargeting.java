@@ -124,28 +124,28 @@ public final class FillingTargeting {
     }
 
     /** {@return 该格是否带元件填充（元件先于宿主被破坏）} */
-    public static boolean isElementMineable(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
-        return org.liquidphase.filling.FillingExtra.isElement(org.liquidphase.filling.FillingExtras.get(level, pos));
+    public static boolean isComponentMineable(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        return org.liquidphase.filling.FillingExtra.isScheduledTickComponent(org.liquidphase.filling.FillingExtras.get(level, pos));
     }
 
     /**
      * {@return 玩家是否正瞄准该格的**元件**（G-瞄准 (c)，用户口径：宿主任意朝上的面都算元件）}
      * <p>
-     * 规则（见 {@code ElementBlocks#isTargeted}）：
+     * 规则（见 {@code ScheduledTickComponents#isTargeted}）：
      * <ul>
      *   <li>侦测器：整格命中即算（原版侦测器轮廓就是整格），**始终先被瞄准**；</li>
      *   <li>中继器/比较器：命中宿主形状且命中面朝上才算；侧面/底面算宿主。</li>
      * </ul>
      * 与 {@link #isFillingTarget} 互斥：元件比固体填充/红石填充更"外层"，所以先判元件。
      */
-    public static boolean isElementTarget(Player player, Level level, BlockPos pos) {
+    public static boolean isComponentTarget(Player player, Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
-        if (!org.liquidphase.filling.FillingExtra.isElement(extra)) {
+        if (!org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)) {
             return false;
         }
         // 元件总是"从上方看"，与固体填充/红石填充的观察者视角口径一致；射线端点用同一交互距离。
-        return org.liquidphase.element.ElementBlocks.isTargeted(player, level, pos, state, extra);
+        return org.liquidphase.scheduledtick.ScheduledTickComponents.isTargeted(player, level, pos, state, extra);
     }
 
     /** {@return 相对应的伪状态（用于挖掘速度与掉落判定）} */
@@ -182,9 +182,9 @@ public final class FillingTargeting {
      */
     public static void mineFilling(Player player, Level level, BlockPos pos, BlockState state) {
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
-        if (org.liquidphase.filling.FillingExtra.isElement(extra)) {
+        if (org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)) {
             if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                org.liquidphase.element.ElementBlocks.mine(serverLevel, pos, state, extra, player);
+                org.liquidphase.scheduledtick.ScheduledTickComponents.mine(serverLevel, pos, state, extra, player);
             }
             return;
         }

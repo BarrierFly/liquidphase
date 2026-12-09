@@ -291,9 +291,9 @@ One block = the host block itself + at most one filling.
   Frosted ice follows the vanilla AGE 0–3 crack progression and neighbour rules (`frosted_0`…`frosted_3`).
 - **Breaking keeps the filling when it can survive**: breaking a filled block drops the host loot, then tries to leave the
   real filling block behind: material filling → real lava/obsidian/ice/frosted ice; redstone filling → a wire at its power
-  (then re-evaluated immediately like vanilla); element filling → a real repeater/comparator/observer with its facing/delay/mode. The block is kept only if
+  (then re-evaluated immediately like vanilla); scheduled-tick component filling → a real repeater/comparator/observer with its facing/delay/mode. The block is kept only if
   `canSurvive` succeeds at the cell; otherwise the filling item drops (ice/frosted ice have no item). Direct replacement
-  by another block never pops filling/entry items: the material filling disappears and redstone/element entries are cleared.
+  by another block never pops filling/entry items: the material filling disappears and redstone/scheduled-tick component entries are cleared.
   The filled block itself breaks like a vanilla block: aim at a part where the host is exposed and it mines at host speed,
   aim at an exposed filling and it mines as the filling material.
 - **Removing the filling**: empty bucket with left-click when feature 3 is on (right-click when it is off). Solid fillings cannot be collected.
@@ -304,13 +304,13 @@ One block = the host block itself + at most one filling.
   keep the part outside the block; lava adds no collision (it is a fluid) and the redstone filling adds none either.
 - **Mining the filling directly**: when the crosshair points at an exposed filling, mining speed and drops follow the filling material
   (obsidian needs a diamond pickaxe; ice melts to water without silk touch; frosted ice has no item).
-  **Water flushing**: water flushes a **washable** filling — the redstone filling drops redstone dust and an element
+  **Water flushing**: water flushes a **washable** filling — the redstone filling drops redstone dust and a scheduled-tick component
   drops its item — and then waterlogs the cell, matching vanilla "water washes away dust/torches". Washability is judged
   **live by entry kind** (`FillingExtra.isWashable`), so future washable kinds need no change here. Material fillings
   (ice/frosted ice/obsidian/lava) are unaffected.
   **Right-click tuning**: when the host has no use-key interaction of its own, right-clicking it cycles the
   contained repeater's delay (1→2→3→4→1) or the comparator's mode (compare↔subtract). Hosts that consume the click
-  (chests, signs, trapdoors, light blocks…) keep vanilla behaviour; a block in hand still places and an element in hand
+  (chests, signs, trapdoors, light blocks…) keep vanilla behaviour; a block in hand still places and a scheduled-tick component in hand
   still assembles. Sneak right-click is unaffected.
   **Rendering narrowed to the spec**: repeaters/comparators draw only the rods (redstone torches, including the lit
   glow) and the red bar, seated per 1/16-pixel column on the host top (stepped on stairs; no 2px smooth-stone base).
@@ -321,7 +321,7 @@ One block = the host block itself + at most one filling.
   so they are visible from inside and outside), with no side/top/bottom faces.
   **I/O follows the host faces**: repeater/comparator input and output, comparator side inputs, repeater locking, and
   the observer's detection/output faces are all gated by whether the host face is exposed; redstone wire also connects
-  to element hosts (both faces of a repeater/comparator, the output face of an observer).
+  to scheduled-tick component hosts (both faces of a repeater/comparator, the output face of an observer).
 
 ### Feature 2 — cauldron behaviour (server-side only, vanilla-representable part)
 
@@ -349,7 +349,7 @@ crosshair while holding an empty bucket. Creative mode keeps bucket-only mining 
 
 | Feature | Both sides | Server only |
 | --- | --- | --- |
-| Feature 1 (fillings, elements) | ✅ | — |
+| Feature 1 (fillings, scheduled-tick components) | ✅ | — |
 | Feature 2 (cauldrons, dispensers, hoppers) | — | ✅ |
 | Feature 3 (liquid items, mining, raycast) | ✅ | — |
 
@@ -369,7 +369,7 @@ Existing fillings in old worlds are then **lost permanently** (vanilla drops unk
 
 ### Compatibility notes
 
-Removing this mod loses every filling and every side-table element; `world/data/liquidphase_<dimension>.dat` is no
+Removing this mod loses every filling and every side-table scheduled-tick component; `world/data/liquidphase_<dimension>.dat` is no
 longer read. It does not interoperate with generic fluidlogged mods (coexistence is not supported, data is not shared).
 The filling property is `filling`. Resource packs are merged automatically: when a pack replaces a host's blockstate
 JSON, the client merges the filling parts into the winning definition, so the pack only affects the host part, the
@@ -379,12 +379,12 @@ for this mod (referencing `liquidphase:` models) still override freely; `packMer
 (filling parts are then lost — for troubleshooting only).
 Filling absorption judges **the existing filling's replaceability**: empty / waterlogged / lava-filled hosts accept
 any material filling (ice replaces water, obsidian covers lava); ice/frosted/obsidian fillings are not replaceable.
-Redstone/element entries use `canAcceptExtra`: the entry must be empty and `filling` must be `none` or lava
+Redstone/scheduled-tick component entries use `canAcceptExtra`: the entry must be empty and `filling` must be `none` or lava
 (water/lava is then cleared back to `none`). The water fluid path is unchanged — buckets and flowing water still only
 enter empty hosts.
-Redstone power and element parameters do not occupy `filling` values; they live in the side table (see "Plan C").
+Redstone power and scheduled-tick component parameters do not occupy `filling` values; they live in the side table (see "Plan C").
 Redstone-filling blocks are not guaranteed to match vanilla wire behaviour (no weak charging capability for example).
-The shell and element geometry are emitted by the dynamic model for **all** filling-capable hosts, including
+The shell and component geometry are emitted by the dynamic model for **all** filling-capable hosts, including
 transparent ones (leaves, grates, glass panes, iron bars, ladders, chains).
 Side-table data is synced per chunk with a complete authoritative snapshot: the client **replaces** the whole chunk
 table (empty replies clear local residue) and removed positions are marked dirty; single-cell changes still use
@@ -428,12 +428,12 @@ the client falls back to vanilla behaviour there (single player works because th
 handshake).
 Mining the filling itself (left-click the exposed filling, host kept) no longer leaves the filling behind on the client.
 Since 0.3.0 the client mining prediction resolves the filling fluid's `createLegacyBlock()` to the real
-ice/obsidian/redstone-wire/element block; the prediction ack restore (`ClientLevel.syncBlockState`, flags 19) was then
+ice/obsidian/redstone-wire/scheduled-tick component block; the prediction ack restore (`ClientLevel.syncBlockState`, flags 19) was then
 re-absorbed by the client-side `Level.setBlock` rewrite layer as if that predicted block were an existing filling cell,
-undoing the server's removal (material fell back to `filling=obsidian`, redstone/element re-added their side-table entry).
+undoing the server's removal (material fell back to `filling=obsidian`, redstone/scheduled-tick component re-added their side-table entry).
 The rewrite is now limited to local prediction writes (`UPDATE_IMMEDIATE`); network corrections and prediction restores
 (`UPDATE_KNOWN_SHAPE`) are applied verbatim, while the server keeps rewriting every source. A real-client regression
-mines material/redstone/element fillings and compares the compiled section mesh with a rebuild from the converged data;
+mines material/redstone/scheduled-tick component fillings and compares the compiled section mesh with a rebuild from the converged data;
 a `/liquidphase clear` remote-removal control isolates the local prediction path.
 1.19.4/1.20.1 use **Statement** for state injection (shipped as a dependency).
 Dependency floors follow each version's real minimum (`fabricloader` 0.15.0 / 0.16.10 / 0.15.11 /
@@ -444,12 +444,12 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
 ### Known limitations
 
 1. **Old worlds are incompatible**: the `filling` value domain changed (8 material classes); old states cannot be mapped.
-2. **Elements only fit hosts with top-face cavity**: bottom slabs / bottom stairs work (some column has `top < 1`);
+2. **Scheduled-tick components only fit hosts with top-face cavity**: bottom slabs / bottom stairs work (some column has `top < 1`);
    full blocks and top slabs are refused.
 3. **Fillings never travel with pistons or falling blocks**: obsidian-filled hosts are unpushable; other fillings stay at the
    origin cell when the host is pushed/pulled (popped as items when covered/destroyed, retained-or-dropped by survival
-   when the origin is cleared), and redstone/element entries likewise. On the pull path redstone leaves a wire at its
-   power and elements stay as real blocks when they can survive, otherwise drop their item. Falling blocks (pointed
+   when the origin is cleared), and redstone/scheduled-tick component entries likewise. On the pull path redstone leaves a wire at its
+   power and scheduled-tick components stay as real blocks when they can survive, otherwise drop their item. Falling blocks (pointed
    dripstone, scaffolding, …) keep the filling at the origin and the falling state is stripped before it lands.
 4. **Repeater `locked` shows the vanilla lock shape**: the movable torch is replaced by the bedrock lock bar while the
    fixed torch remains; the locking logic itself is unchanged, so locked and unlocked no longer look identical
@@ -461,7 +461,7 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
 6. **Portals containing a solid filling are blocked by full-cube collision**: nether portals / end portals / end gateways are
    filling-capable hosts, and ice/frosted ice/obsidian apply the usual full-cube collision.
 7. **Sodium / shaders**: rendering uses the Fabric Rendering API (Indigo); Sodium compatibility is not promised.
-8. **`getRenderShape` is forced to `MODEL` for every state of every filling host**: redstone/element presence is not visible
+8. **`getRenderShape` is forced to `MODEL` for every state of every filling host**: redstone/scheduled-tick component presence is not visible
    in the state. Invisible hosts (barrier/light/signs) have no `elements` in their blockstate model, so no host geometry
    appears out of nowhere.
 9. The redstone filling has no weak-charging capability.
@@ -474,19 +474,19 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
     drawn 0.01 outside the host's corresponding surface; the planes are double-sided (visible from inside and outside
     the block); no side/top/bottom faces. On strongly shaped hosts (stairs) the planes may overlap the host's exposed
     side (the covered part is invisible by definition).
-12. **Element I/O exposure is face-level**: `Block.isFaceFull == false` counts as exposed (the same rule as the
+12. **Scheduled-tick component I/O exposure is face-level**: `Block.isFaceFull == false` counts as exposed (the same rule as the
     redstone filling); a partially covered face can still act as an input/output face.
 13. **`TryFindLand` on 1.21.11** still sees a filled cell as non-empty and refuses it as a land target;
    26.3 reads the block-state entry and is unaffected. This only changes a minor AI path.
-14. **Element-filling behaviour differences that remain after 0.2.7** (see `docs/element-consistency-audit.md`):
-    - **`isSignalSource()` on an element host is still false**: it is a position-less state predicate. The two
-      vanilla call sites are covered positionally (element cells block natural spawns — an element on a slab blocks
-      spawns for the whole cell, exactly like a vanilla element block; rails update their direction when a
-      neighbouring element host is involved and the rail has exactly 3 potential connections). A **third-party mod
+14. **Scheduled-tick component filling behaviour differences that remain after 0.2.7** (see `docs/element-consistency-audit.md`):
+    - **`isSignalSource()` on a scheduled-tick component host is still false**: it is a position-less state predicate. The two
+      vanilla call sites are covered positionally (scheduled-tick component cells block natural spawns — a component on a slab blocks
+      spawns for the whole cell, exactly like a vanilla component block; rails update their direction when a
+      neighbouring scheduled-tick component host is involved and the rail has exactly 3 potential connections). A **third-party mod
       calling `isSignalSource()` directly** still sees a difference.
     - **Observers provide no collision** (vanilla is a full cube) — an intentional trade-off of the
-      "element drawn on the host surface" representation; repeaters/comparators add no collision either.
-    - **Elements still require a top-face cavity** in the host (bottom slabs/stairs yes; full blocks/top slabs no).
+      "scheduled-tick component drawn on the host surface" representation; repeaters/comparators add no collision either.
+    - **Scheduled-tick components still require a top-face cavity** in the host (bottom slabs/stairs yes; full blocks/top slabs no).
     - **Repeater `locked` shows the vanilla lock shape** (bedrock lock bar plus the fixed torch; item 4).
 
 ### Licence

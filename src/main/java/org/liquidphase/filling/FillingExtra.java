@@ -29,7 +29,7 @@ public final class FillingExtra {
         COMPARATOR,
         OBSERVER;
 
-        public boolean isElement() {
+        public boolean isScheduledTickComponent() {
             return this == REPEATER || this == COMPARATOR || this == OBSERVER;
         }
     }
@@ -76,7 +76,7 @@ public final class FillingExtra {
         return encode(Kind.REDSTONE, power, Direction.NORTH, 0, false, false, false);
     }
 
-    public static int element(Kind kind, Direction facing, int delay, boolean subtractMode, boolean powered) {
+    public static int scheduledTickComponent(Kind kind, Direction facing, int delay, boolean subtractMode, boolean powered) {
         return encode(kind, 0, facing, delay, subtractMode, false, powered);
     }
 
@@ -98,8 +98,8 @@ public final class FillingExtra {
         return kind(extra) == Kind.REDSTONE;
     }
 
-    public static boolean isElement(int extra) {
-        return kind(extra).isElement();
+    public static boolean isScheduledTickComponent(int extra) {
+        return kind(extra).isScheduledTickComponent();
     }
 
     public static int power(int extra) {
@@ -165,7 +165,7 @@ public final class FillingExtra {
      */
     public static boolean isWashable(int extra) {
         Kind kind = kind(extra);
-        return kind == Kind.REDSTONE || kind.isElement();
+        return kind == Kind.REDSTONE || kind.isScheduledTickComponent();
     }
 
     /** 元件在延时结束后应有的输出（侦测器 2 tick 脉冲、中继器/比较器同步）。 */

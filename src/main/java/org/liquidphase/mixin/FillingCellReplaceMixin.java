@@ -39,7 +39,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@link FillingCapable}。其它方块（石头、红石粉、雪层……）不受影响：它们不是相容宿主，
  * 这里直接放行到原版逻辑；红石线自身的 {@code canBeReplaced()}（无参）也保持 {@code false}。
  * <p>
- * ⚠️ 0.2.6 起这里<b>不再</b>手写 {@code wire / material / element} 三分支：
+ * ⚠️ 0.2.6 起这里<b>不再</b>手写 {@code wire / material / scheduled-tick component} 三分支：
  * 那正是"只对现有填充相打补丁"的来源（新加一种填充要改四个调用点，漏一个就少一条组装路径）。
  * 现在一律问 {@link FillingAbsorption#cellOf}，新增种类只需改那份唯一判定。
  */

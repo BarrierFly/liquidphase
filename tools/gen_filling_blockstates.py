@@ -67,7 +67,7 @@ DYNAMIC_MODEL = "liquidphase:block/dynamic"
 # ---------------------------------------------------------------------------
 # 判据：宿主 blockstate 能引用的**每一个**模型
 #   ① 沿 parent 链解析出的 elements 不含 rotation；
-#   ② 全部 element 的包围盒恰好是 0..16；
+#   ② 全部 model element（几何元素）的包围盒恰好是 0..16；
 #   ③ 六个边界面（x/y/z = 0 与 16）都被面片段完全覆盖。
 #
 # 为什么要检查③：包围盒是整格**不等于**视觉上是实心立方体。原版 `mangrove_roots`

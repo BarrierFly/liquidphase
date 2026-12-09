@@ -79,10 +79,10 @@ public abstract class BlockStateBaseMixin {
         }
         // 元件（G-硬度 (b)）：按"原版元件方块自己"的硬度算——中继器/比较器 instabreak、
         // 侦测器 strength(3.0)+requiresCorrectToolForDrops；与宿主是什么无关。
-        if (org.liquidphase.filling.FillingExtra.isElement(extra)
+        if (org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)
             && level instanceof net.minecraft.world.level.Level actualLevel
-            && FillingTargeting.isElementTarget(player, actualLevel, pos)) {
-            BlockState pseudo = org.liquidphase.element.ElementBlocks.miningPseudoState(extra);
+            && FillingTargeting.isComponentTarget(player, actualLevel, pos)) {
+            BlockState pseudo = org.liquidphase.scheduledtick.ScheduledTickComponents.miningPseudoState(extra);
             if (pseudo != null) {
                 cir.setReturnValue(pseudo.getDestroyProgress(player, level, pos));
             }
@@ -158,7 +158,7 @@ public abstract class BlockStateBaseMixin {
         FillingHelper.scheduleFrostTickIfNeeded(level, pos, self);
         // 红石填充落地（无论哪条组装路径、无论初始功率写的是 0 还是原线功率）一律立即
         // 按邻居重算——镜像原版红石线 onPlace → updatePowerStrength。
-        // 元件不在这里补任何东西：装配路径自己按原版口径排刻/补 locked（{@code ElementBlocks.place}），
+        // 元件不在这里补任何东西：装配路径自己按原版口径排刻/补 locked（{@code ScheduledTickComponents.place}），
         // 吸收真实元件时状态在那个 tick 槽位里已经排好了。
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
         if (self.getBlock() instanceof org.liquidphase.filling.FillingCapable
@@ -236,7 +236,7 @@ public abstract class BlockStateBaseMixin {
         int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
         // B12：真实元件/线上的条目是吸收预写的；命令补偿波再次进入时不得弹出。
         if (!org.liquidphase.filling.FillingExtra.isEmpty(
-                org.liquidphase.element.ElementBlocks.extraOfBlock(self))
+                org.liquidphase.scheduledtick.ScheduledTickComponents.extraOfBlock(self))
             || org.liquidphase.redstone.RedstoneBlocks.isWire(self)) {
             return;
         }
@@ -297,9 +297,9 @@ public abstract class BlockStateBaseMixin {
         if (org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
             cir.setReturnValue(direction == null
                 || org.liquidphase.redstone.RedstoneBlocks.exposed(self, direction.getOpposite()));
-        } else if (org.liquidphase.filling.FillingExtra.isElement(extra)) {
+        } else if (org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)) {
             cir.setReturnValue(direction != null
-                && org.liquidphase.element.ElementBlocks.connectsOnFace(extra, direction)
+                && org.liquidphase.scheduledtick.ScheduledTickComponents.connectsOnFace(extra, direction)
                 && org.liquidphase.redstone.RedstoneBlocks.exposed(self, direction.getOpposite()));
         }
     }
@@ -342,8 +342,8 @@ public abstract class BlockStateBaseMixin {
             int extra = org.liquidphase.filling.FillingExtras.get(level, pos);
             if (org.liquidphase.filling.FillingExtra.isRedstone(extra)) {
                 org.liquidphase.redstone.RedstoneBlocks.neighborChanged(serverLevel, pos, self);
-            } else if (org.liquidphase.filling.FillingExtra.isElement(extra)) {
-                org.liquidphase.element.ElementBlocks.neighborChanged(serverLevel, pos, self, extra);
+            } else if (org.liquidphase.filling.FillingExtra.isScheduledTickComponent(extra)) {
+                org.liquidphase.scheduledtick.ScheduledTickComponents.neighborChanged(serverLevel, pos, self, extra);
             }
             org.liquidphase.cauldron.CauldronBehaviors.handleNeighborChanged(serverLevel, pos, self);
         }

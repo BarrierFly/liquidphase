@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 /**
  * 测试用访问器：把 {@code ServerLevel.tickBlock}（私有）暴露出来。
  * <p>
- * 为什么需要它：{@code ElementTimingTest} 要在**一次服务端调用**里推进多个 tick（逐 tick 与客户端
+ * 为什么需要它：{@code ScheduledTickTimingTest} 要在**一次服务端调用**里推进多个 tick（逐 tick 与客户端
  * 往返会慢三十倍）。而元件的计划刻是由 {@code ServerLevelTickBlockMixin} 注入
  * {@code tickBlock} 的 HEAD 执行的——测试若自己写"取状态 → state.tick"，就会绕过那个注入点，
  * 元件永远不 tick（表现为"元件侧波形全 0"）。所以必须调用**真实**的 {@code tickBlock}。

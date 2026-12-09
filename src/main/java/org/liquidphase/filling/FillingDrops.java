@@ -53,8 +53,8 @@ public final class FillingDrops {
         if (FillingExtra.isRedstone(extra)) {
             return new ItemStack(Items.REDSTONE);
         }
-        if (FillingExtra.isElement(extra)) {
-            return org.liquidphase.element.ElementBlocks.itemFor(FillingExtra.kind(extra));
+        if (FillingExtra.isScheduledTickComponent(extra)) {
+            return org.liquidphase.scheduledtick.ScheduledTickComponents.itemFor(FillingExtra.kind(extra));
         }
         if (filling == Filling.OBSIDIAN) {
             return new ItemStack(Items.OBSIDIAN);

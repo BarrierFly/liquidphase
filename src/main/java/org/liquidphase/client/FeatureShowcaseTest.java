@@ -31,7 +31,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.liquidphase.LiquidPhase;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
@@ -87,7 +87,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     private static final int RAMP_X0 = -18;
     private static final int HOST_GEOMETRY_X = -6;
     private static final int CIRCUIT_X = 0;
-    private static final int ELEMENTS_X = 10;
+    private static final int COMPONENTS_X = 10;
     private static final int REPEATER_STAIR_X = 17;
     private static final int COMPARATOR_X = 21;
     private static final int LOCKED_X = 27;
@@ -212,8 +212,8 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
                 WORLD_FOV, "09_redstone_circuit", true);
 
             // ---- 10 元件总览：中继器 / 比较器 / 侦测器 ----
-            shot(context, sp, origin, ELEMENTS_X + 1.0, 0.0, -2.6, ELEMENTS_X + 1.0, 0.55, ROW_Z,
-                WORLD_FOV, "10_element_overview", true);
+            shot(context, sp, origin, COMPONENTS_X + 1.0, 0.0, -2.6, COMPONENTS_X + 1.0, 0.55, ROW_Z,
+                WORLD_FOV, "10_scheduled_tick_overview", true);
 
             // ---- 11 下半楼梯上的中继器（逐像素抬升） ----
             shot(context, sp, origin, REPEATER_STAIR_X - 2.0, 0.0, -3.3,
@@ -284,7 +284,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
         buildRedstoneRamp(level, o);
         buildHostGeometry(level, o);
         buildRedstoneCircuit(level, o);
-        buildElementOverview(level, o);
+        buildScheduledTickOverview(level, o);
         buildRepeaterStair(level, o);
         buildComparatorModes(level, o);
         buildLockedRepeater(level, o);
@@ -425,13 +425,13 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     }
 
     /** 三个下半砖：中继器 / 比较器 / 侦测器。 */
-    private static void buildElementOverview(ServerLevel level, BlockPos o) {
+    private static void buildScheduledTickOverview(ServerLevel level, BlockPos o) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
-        placeElement(level, o.offset(ELEMENTS_X, 0, ROW_Z), slab,
+        placeScheduledTick(level, o.offset(COMPONENTS_X, 0, ROW_Z), slab,
             FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false);
-        placeElement(level, o.offset(ELEMENTS_X + 1, 0, ROW_Z), slab,
+        placeScheduledTick(level, o.offset(COMPONENTS_X + 1, 0, ROW_Z), slab,
             FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, false);
-        placeElement(level, o.offset(ELEMENTS_X + 2, 0, ROW_Z), slab,
+        placeScheduledTick(level, o.offset(COMPONENTS_X + 2, 0, ROW_Z), slab,
             FillingExtra.Kind.OBSERVER, Direction.SOUTH, 0, false);
     }
 
@@ -441,7 +441,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
         BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
             .setValue(StairBlock.FACING, Direction.NORTH);
         set(level, pos, stair);
-        ElementBlocks.place(level, pos, stair, FillingExtra.Kind.REPEATER, Direction.EAST);
+        ScheduledTickComponents.place(level, pos, stair, FillingExtra.Kind.REPEATER, Direction.EAST);
         // 东侧电源：中继器 FACING=EAST 的输入面朝东。
         set(level, pos.east(), Blocks.REDSTONE_BLOCK.defaultBlockState());
     }
@@ -449,8 +449,8 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     /** 两个比较器：左边比较模式、右边减法模式（模式差异体现在前端火把）。 */
     private static void buildComparatorModes(ServerLevel level, BlockPos o) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
-        placeElementWithMode(level, o.offset(COMPARATOR_X, 0, ROW_Z), slab, false);
-        placeElementWithMode(level, o.offset(COMPARATOR_X + 1, 0, ROW_Z), slab, true);
+        placeScheduledTickWithMode(level, o.offset(COMPARATOR_X, 0, ROW_Z), slab, false);
+        placeScheduledTickWithMode(level, o.offset(COMPARATOR_X + 1, 0, ROW_Z), slab, true);
     }
 
     /**
@@ -460,7 +460,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     private static void buildLockedRepeater(ServerLevel level, BlockPos o) {
         BlockPos pos = o.offset(LOCKED_X, 0, ROW_Z);
         set(level, pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
-        placeElement(level, pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(),
+        placeScheduledTick(level, pos, Blocks.SMOOTH_STONE_SLAB.defaultBlockState(),
             FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false);
         BlockPos side = pos.east();
         set(level, side, Blocks.REPEATER.defaultBlockState()
@@ -475,9 +475,9 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     private static void buildObserverFaces(ServerLevel level, BlockPos o) {
         BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
         // 左：观察面朝南（五官朝相机）；右：观察面朝北（输出口朝相机）。
-        placeElement(level, o.offset(OBSERVER_X, 0, ROW_Z), slab,
+        placeScheduledTick(level, o.offset(OBSERVER_X, 0, ROW_Z), slab,
             FillingExtra.Kind.OBSERVER, Direction.SOUTH, 0, false);
-        placeElement(level, o.offset(OBSERVER_X + 1, 0, ROW_Z), slab,
+        placeScheduledTick(level, o.offset(OBSERVER_X + 1, 0, ROW_Z), slab,
             FillingExtra.Kind.OBSERVER, Direction.NORTH, 0, false);
     }
 
@@ -511,19 +511,19 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     // 平面图辅助
     // ------------------------------------------------------------------
 
-    private static void placeElement(ServerLevel level, BlockPos pos, BlockState host,
+    private static void placeScheduledTick(ServerLevel level, BlockPos pos, BlockState host,
                                      FillingExtra.Kind kind, Direction facing, int delay, boolean subtractMode) {
         set(level, pos, host);
-        int extra = FillingExtra.element(kind, facing, delay, subtractMode, false);
-        if (!ElementBlocks.install(level, pos, host, extra)) {
+        int extra = FillingExtra.scheduledTickComponent(kind, facing, delay, subtractMode, false);
+        if (!ScheduledTickComponents.install(level, pos, host, extra)) {
             throw new IllegalStateException("cannot install " + kind + " at " + pos);
         }
     }
 
-    private static void placeElementWithMode(ServerLevel level, BlockPos pos, BlockState host, boolean subtractMode) {
+    private static void placeScheduledTickWithMode(ServerLevel level, BlockPos pos, BlockState host, boolean subtractMode) {
         set(level, pos, host);
-        int extra = FillingExtra.element(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, subtractMode, false);
-        if (!ElementBlocks.install(level, pos, host, extra)) {
+        int extra = FillingExtra.scheduledTickComponent(FillingExtra.Kind.COMPARATOR, Direction.NORTH, 0, subtractMode, false);
+        if (!ScheduledTickComponents.install(level, pos, host, extra)) {
             throw new IllegalStateException("cannot install comparator at " + pos);
         }
     }
@@ -551,7 +551,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
         verifyLavaPool(level, o, out);
         verifyRamp(level, o, out);
         verifyCircuit(level, o, out);
-        verifyElements(level, o, out);
+        verifyScheduledTicks(level, o, out);
         verifyCauldrons(level, o, out);
         BlockPos poolCenter = o.offset(LAVA_POOL_X, 0, ROW_Z);
         int blockLight = level.getLightEngine().getLayerListener(LightLayer.BLOCK).getLightValue(poolCenter);
@@ -608,27 +608,27 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
         }
     }
 
-    private static void verifyElements(ServerLevel level, BlockPos o, List<String> out) {
-        checkKind(level, o.offset(ELEMENTS_X, 0, ROW_Z), FillingExtra.Kind.REPEATER, out, "overview repeater");
-        checkKind(level, o.offset(ELEMENTS_X + 1, 0, ROW_Z), FillingExtra.Kind.COMPARATOR, out, "overview comparator");
-        checkKind(level, o.offset(ELEMENTS_X + 2, 0, ROW_Z), FillingExtra.Kind.OBSERVER, out, "overview observer");
+    private static void verifyScheduledTicks(ServerLevel level, BlockPos o, List<String> out) {
+        checkKind(level, o.offset(COMPONENTS_X, 0, ROW_Z), FillingExtra.Kind.REPEATER, out, "overview repeater");
+        checkKind(level, o.offset(COMPONENTS_X + 1, 0, ROW_Z), FillingExtra.Kind.COMPARATOR, out, "overview comparator");
+        checkKind(level, o.offset(COMPONENTS_X + 2, 0, ROW_Z), FillingExtra.Kind.OBSERVER, out, "overview observer");
 
         int stairExtra = FillingExtras.get(level, o.offset(REPEATER_STAIR_X, 0, ROW_Z));
-        if (!FillingExtra.isElement(stairExtra) || FillingExtra.kind(stairExtra) != FillingExtra.Kind.REPEATER) {
+        if (!FillingExtra.isScheduledTickComponent(stairExtra) || FillingExtra.kind(stairExtra) != FillingExtra.Kind.REPEATER) {
             out.add("FAIL stair repeater missing: " + FillingExtra.describe(stairExtra));
         }
 
         int compare = FillingExtras.get(level, o.offset(COMPARATOR_X, 0, ROW_Z));
         int subtract = FillingExtras.get(level, o.offset(COMPARATOR_X + 1, 0, ROW_Z));
-        if (!FillingExtra.isElement(compare) || FillingExtra.subtractMode(compare)) {
+        if (!FillingExtra.isScheduledTickComponent(compare) || FillingExtra.subtractMode(compare)) {
             out.add("FAIL compare-mode comparator wrong: " + FillingExtra.describe(compare));
         }
-        if (!FillingExtra.isElement(subtract) || !FillingExtra.subtractMode(subtract)) {
+        if (!FillingExtra.isScheduledTickComponent(subtract) || !FillingExtra.subtractMode(subtract)) {
             out.add("FAIL subtract-mode comparator wrong: " + FillingExtra.describe(subtract));
         }
 
         int locked = FillingExtras.get(level, o.offset(LOCKED_X, 0, ROW_Z));
-        if (!FillingExtra.isElement(locked) || !FillingExtra.locked(locked)) {
+        if (!FillingExtra.isScheduledTickComponent(locked) || !FillingExtra.locked(locked)) {
             out.add("FAIL locked repeater not locked: " + FillingExtra.describe(locked));
         }
         // 取一帧：锁定之后不要被后面的邻居变化改回去，重复读一次。
@@ -650,7 +650,7 @@ public final class FeatureShowcaseTest implements FabricClientGameTest {
     private static void checkKind(ServerLevel level, BlockPos pos, FillingExtra.Kind kind,
                                   List<String> out, String label) {
         int extra = FillingExtras.get(level, pos);
-        if (!FillingExtra.isElement(extra) || FillingExtra.kind(extra) != kind) {
+        if (!FillingExtra.isScheduledTickComponent(extra) || FillingExtra.kind(extra) != kind) {
             out.add("FAIL %s missing: %s".formatted(label, FillingExtra.describe(extra)));
         }
     }

@@ -32,7 +32,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerLevelTickBlockMixin {
 
     @Inject(method = "tickBlock", at = @At("HEAD"), cancellable = true)
-    private void liquidphase$tickElement(BlockPos pos, net.minecraft.world.level.block.Block type, CallbackInfo ci) {
+    private void liquidphase$tickComponent(BlockPos pos, net.minecraft.world.level.block.Block type, CallbackInfo ci) {
         ServerLevel level = (ServerLevel) (Object) this;
         if (type == net.minecraft.world.level.block.Blocks.FROSTED_ICE) {
             BlockState frostedState = level.getBlockState(pos);
@@ -44,10 +44,10 @@ public abstract class ServerLevelTickBlockMixin {
             return;
         }
         int extra = FillingExtras.get(level, pos);
-        if (!FillingExtra.isElement(extra)) {
+        if (!FillingExtra.isScheduledTickComponent(extra)) {
             return;
         }
-        net.minecraft.world.level.block.Block key = org.liquidphase.element.ElementBlocks.tickKey(extra);
+        net.minecraft.world.level.block.Block key = org.liquidphase.scheduledtick.ScheduledTickComponents.tickKey(extra);
         if (key == null || key != type) {
             return;
         }
@@ -57,7 +57,7 @@ public abstract class ServerLevelTickBlockMixin {
             FillingExtras.set(level, pos, FillingExtra.EMPTY, FillingExtras.Notify.NONE);
             return;
         }
-        org.liquidphase.element.ElementBlocks.tick(level, pos, state, extra);
+        org.liquidphase.scheduledtick.ScheduledTickComponents.tick(level, pos, state, extra);
         ci.cancel();
     }
 }

@@ -18,7 +18,7 @@ import net.minecraft.world.level.material.Fluids;
  * <p>
  * <b>0.2.6：填充种类不再由各调用点手写分支</b>。以前"这一格装着什么"在
  * {@code BlockItemMixin}、{@code FillingPlacementMixin}、{@code FallingBlockIntoWireMixin}、
- * {@code FillingCellReplaceMixin} 里各写一份 {@code wire / material / element} 三分支，
+ * {@code FillingCellReplaceMixin} 里各写一份 {@code wire / material / scheduled-tick component} 三分支，
  * 结果是元素（中继器/比较器/侦测器）被逐个调用点打补丁，任何一处漏改就少一条组装路径。
  * 现在统一到 {@link Cell} + {@link #cellOf(BlockState)}：判定与门控只有
  * {@link #cellOf(BlockState)} + {@link #canAbsorbCell}；写入由 {@link AbsorptionWrite#writeHost}
@@ -36,24 +36,24 @@ public final class FillingAbsorption {
      *   <li>{@code MATERIAL}：冰/霜冰/黑曜石（占 {@link Filling} 取值）；</li>
      *   <li>{@code LAVA}：熔岩源（流体形态，占 {@link Filling#LAVA}）；</li>
      *   <li>{@code REDSTONE}：原版红石线（不占 {@code filling}，写在旁路表）；</li>
-     *   <li>{@code ELEMENT}：真实中继器/比较器/侦测器方块（不占 {@code filling}，写在旁路表）。</li>
+     *   <li>{@code SCHEDULED_TICK}：真实中继器/比较器/侦测器方块（不占 {@code filling}，写在旁路表）。</li>
      * </ul>
      */
     public enum CellKind {
         MATERIAL,
         LAVA,
         REDSTONE,
-        ELEMENT
+        SCHEDULED_TICK
     }
 
     /**
      * 一格"填充材料格"的内容。
      *
      * @param kind    种类
-     * @param filling 该格贡献的填充相（{@code REDSTONE}/{@code ELEMENT} 为 {@link Filling#NONE}）
-     * @param element 该格贡献的元件条目（仅 {@code ELEMENT} 非空，其余为 {@link FillingExtra#EMPTY}）
+     * @param filling 该格贡献的填充相（{@code REDSTONE}/{@code SCHEDULED_TICK} 为 {@link Filling#NONE}）
+     * @param scheduledTick 该格贡献的计划刻元件条目（仅 {@code SCHEDULED_TICK} 非空，其余为 {@link FillingExtra#EMPTY}）
      */
-    public record Cell(CellKind kind, Filling filling, int element) {
+    public record Cell(CellKind kind, Filling filling, int scheduledTick) {
 
         public boolean isMaterial() {
             return this.kind == CellKind.MATERIAL;
@@ -67,8 +67,8 @@ public final class FillingAbsorption {
             return this.kind == CellKind.REDSTONE;
         }
 
-        public boolean isElement() {
-            return this.kind == CellKind.ELEMENT;
+        public boolean isScheduledTickComponent() {
+            return this.kind == CellKind.SCHEDULED_TICK;
         }
     }
 
@@ -127,9 +127,9 @@ public final class FillingAbsorption {
         if (state.is(Blocks.REDSTONE_WIRE)) {
             return new Cell(CellKind.REDSTONE, Filling.NONE, FillingExtra.EMPTY);
         }
-        int element = org.liquidphase.element.ElementBlocks.extraOfBlock(state);
-        if (!FillingExtra.isEmpty(element)) {
-            return new Cell(CellKind.ELEMENT, Filling.NONE, element);
+        int scheduledTick = org.liquidphase.scheduledtick.ScheduledTickComponents.extraOfBlock(state);
+        if (!FillingExtra.isEmpty(scheduledTick)) {
+            return new Cell(CellKind.SCHEDULED_TICK, Filling.NONE, scheduledTick);
         }
         if (!(state.getBlock() instanceof FillingCapable) && isLavaSource(state)) {
             return new Cell(CellKind.LAVA, Filling.LAVA, FillingExtra.EMPTY);
@@ -157,7 +157,7 @@ public final class FillingAbsorption {
         }
         return switch (cell.kind()) {
             case MATERIAL, LAVA -> FillingHelper.canAcceptFilling(host, level, pos, cell.filling());
-            case REDSTONE, ELEMENT -> FillingHelper.canAcceptExtra(level, pos, host);
+            case REDSTONE, SCHEDULED_TICK -> FillingHelper.canAcceptExtra(level, pos, host);
         };
     }
 

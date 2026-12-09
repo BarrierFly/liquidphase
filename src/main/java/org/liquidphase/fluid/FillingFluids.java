@@ -19,7 +19,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.liquidphase.LiquidPhaseConfig;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
@@ -329,8 +329,8 @@ public final class FillingFluids {
 
     public static BlockState materializedExtra(int extra) {
         FillingExtra.Kind kind = FillingExtra.kind(extra);
-        if (kind.isElement()) {
-            return ElementBlocks.materializedState(extra);
+        if (kind.isScheduledTickComponent()) {
+            return ScheduledTickComponents.materializedState(extra);
         }
         if (kind == FillingExtra.Kind.REDSTONE) {
             return RedstoneBlocks.wireState(FillingExtra.power(extra));

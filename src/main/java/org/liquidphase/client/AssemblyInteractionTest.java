@@ -66,7 +66,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
             List<List<String>> reports = List.of(
                 testDustOnStairs(context, sp, stairsPos),
                 testStairsIntoWire(context, sp, wirePos, feet),
-                testPlainClickElements(context, sp, slabPos),
+                testPlainClickComponents(context, sp, slabPos),
                 testVanillaFallbacks(context, sp, feet));
             for (List<String> report : reports) {
                 for (String line : report) {
@@ -83,7 +83,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
                 throw new AssertionError("basic assembly broken:\n  " + String.join("\n  ", failures));
             }
             LiquidPhase.LOGGER.info("[assembly] real-click assembly: dust->host, host->wire, "
-                + "plain element x3, vanilla fallbacks all pass");
+                + "plain scheduled-tick component x3, vanilla fallbacks all pass");
         }
     }
 
@@ -182,7 +182,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
     }
 
     /** 场景 3：普通右键（不潜行）下半砖装配中继器/比较器/侦测器 + 中继器真实输出。 */
-    private static List<String> testPlainClickElements(ClientGameTestContext context, TestSingleplayerContext sp,
+    private static List<String> testPlainClickComponents(ClientGameTestContext context, TestSingleplayerContext sp,
             BlockPos slabPos) {
         List<String> out = new ArrayList<>();
         BlockPos[] cells = {slabPos, slabPos.offset(0, 0, -2), slabPos.offset(0, 0, -4)};
@@ -212,10 +212,10 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
                 Level level = server.getLevel(Level.OVERWORLD);
                 BlockState state = level.getBlockState(cell);
                 int extra = FillingExtras.get(level, cell);
-                out.add("element " + kinds[index] + " result=" + result + " | block="
+                out.add("component " + kinds[index] + " result=" + result + " | block="
                     + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " extra=" + FillingExtra.describe(extra));
                 if (FillingExtra.kind(extra) != kinds[index]) {
-                    out.add("FAIL element " + kinds[index] + ": wrong/absent entry (" + FillingExtra.describe(extra) + ")");
+                    out.add("FAIL component " + kinds[index] + ": wrong/absent entry (" + FillingExtra.describe(extra) + ")");
                 }
                 return null;
             });
@@ -300,7 +300,7 @@ public final class AssemblyInteractionTest implements FabricClientGameTest {
                 out.add("FAIL vanilla repeater on stone: repeater block not placed on top (got " + above.getBlock() + ")");
             }
             if (!FillingExtra.isEmpty(FillingExtras.get(level, slab2))) {
-                out.add("FAIL vanilla repeater on stone: stone got an element entry without sneak");
+                out.add("FAIL vanilla repeater on stone: stone got a scheduled-tick component entry without sneak");
             }
             return null;
         });

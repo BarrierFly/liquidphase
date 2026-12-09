@@ -8,7 +8,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.FillingExtra;
 import org.liquidphase.filling.FillingExtras;
 import org.liquidphase.redstone.RedstoneBlocks;
@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <ul>
  *   <li><b>比较器任意非空面</b>：原版 {@code shouldConnectTo} 里比较器没有专门分支，落到
  *       {@code isSignalSource() && direction != null}，即任意面都连；这里按
- *       {@link ElementBlocks#connectsOnFace} 判定（中继器轴向两面、比较器全部、侦测器观察面）。</li>
+ *       {@link ScheduledTickComponents#connectsOnFace} 判定（中继器轴向两面、比较器全部、侦测器观察面）。</li>
  *   <li><b>红石填充向上爬</b>：原版 {@code canConnectUp} 分支用无方向重载
  *       {@code shouldConnectTo(state above)}，它只认 {@code Blocks.REDSTONE_WIRE}；红石填充是
  *       "红石线的等价物"，所以斜上方是红石填充（且宿主底面露出）时也要返回 {@link RedstoneSide#UP}。
@@ -51,8 +51,8 @@ public abstract class RedStoneWireBlockMixin {
             cir.setReturnValue(RedstoneSide.SIDE);
             return;
         }
-        if (FillingExtra.isElement(extra) && exposed
-            && ElementBlocks.connectsOnFace(extra, direction)) {
+        if (FillingExtra.isScheduledTickComponent(extra) && exposed
+            && ScheduledTickComponents.connectsOnFace(extra, direction)) {
             cir.setReturnValue(RedstoneSide.SIDE);
             return;
         }

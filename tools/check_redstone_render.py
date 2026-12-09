@@ -97,7 +97,7 @@ for part in data['multipart']:
 print('source         :', SOURCE)
 print('state          :', state)
 print('host parts     :', host, '(must be > 0: the host shape has to keep rendering)')
-print('dynamic part   :', dynamic, '(must be 1: redstone/element geometry is emitted at render time)')
+print('dynamic part   :', dynamic, '(must be 1: redstone/component geometry is emitted at render time)')
 print('filling overlay  :', overlay)
 
 material = FILLING.startswith(('obsidian', 'ice', 'frosted'))

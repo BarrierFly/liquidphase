@@ -242,8 +242,8 @@ public final class FillingHelper {
             if (!canAcceptExtra(level, pos, state)) {
                 return false;
             }
-            return !FillingExtra.isElement(extra)
-                || level instanceof Level actualLevel && org.liquidphase.element.ElementBlocks.hasCavity(actualLevel, pos, state);
+            return !FillingExtra.isScheduledTickComponent(extra)
+                || level instanceof Level actualLevel && org.liquidphase.scheduledtick.ScheduledTickComponents.hasCavity(actualLevel, pos, state);
         }
         Filling filling = org.liquidphase.fluid.FillingFluids.fillingOf(fluid.getType());
         return filling != Filling.NONE && canAcceptFilling(state, level, pos, filling);
@@ -294,9 +294,9 @@ public final class FillingHelper {
         }
         int extra = org.liquidphase.fluid.FillingFluids.extraOf(fluid);
         if (!FillingExtra.isEmpty(extra)) {
-            if (FillingExtra.isElement(extra)) {
+            if (FillingExtra.isScheduledTickComponent(extra)) {
                 return level instanceof Level actualLevel
-                    && org.liquidphase.element.ElementBlocks.install(actualLevel, pos, state, extra);
+                    && org.liquidphase.scheduledtick.ScheduledTickComponents.install(actualLevel, pos, state, extra);
             }
             if (FillingExtra.isRedstone(extra)) {
                 return org.liquidphase.redstone.RedstoneBlocks.setRedstoneFillingExact(level, pos, state,

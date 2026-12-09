@@ -50,7 +50,7 @@ tasks.named<ProcessResources>("processResources") {
     val gametestEntrypoint = if (mcVersion == "1.21.11") {
         (",\"fabric-client-gametest\": [\"org.liquidphase.client.FenceRedstoneRenderTest\","
             + " \"org.liquidphase.client.AssemblyInteractionTest\","
-            + " \"org.liquidphase.client.ElementTimingTest\","
+            + " \"org.liquidphase.client.ScheduledTickTimingTest\","
             + " \"org.liquidphase.client.FeatureShowcaseTest\"]")
     } else {
         ""
@@ -61,7 +61,7 @@ tasks.named<ProcessResources>("processResources") {
     inputs.property("fabricLoaderMin", project.findProperty("fabric_loader_min") ?: project.property("fabric_loader_version"))
     inputs.property("statementEra", statementEra)
     inputs.property("unobfuscatedEra", unobfuscatedEra)
-    // gametest 入口列表同样参与生成：0.2.8 加 ElementTimingTest 时踩过一次——
+    // gametest 入口列表同样参与生成：0.2.8 加 ScheduledTickTimingTest 时踩过一次——
     // 只改脚本不声明输入，processResources 判 UP-TO-DATE，新入口没进 fabric.mod.json，
     // 表现为"构建成功但新测试根本没跑"。这里必须把完整入口列表（而不是一个 boolean）
     // 声明为输入，否则增删入口同样不会让任务失效。
@@ -195,10 +195,10 @@ loom {
             runDir = "run-clientgametest"
             property("fabric.client.gametest", "true")
             property("fabric.client.gametest.disableNetworkSynchronizer", "true")
-            // 诊断开关：`./gradlew :1.21.11:runClientGameTest -PdebugElements=true` 时会打开
+            // 诊断开关：`./gradlew :1.21.11:runClientGameTest -PdebugScheduledTicks=true` 时会打开
             // 元件刻/形状更新的逐行日志（排查时序问题用，默认关闭）。
-            if (project.hasProperty("debugElements")) {
-                property("liquidphase.debug.elements", "true")
+            if (project.hasProperty("debugScheduledTicks")) {
+                property("liquidphase.debug.scheduledTicks", "true")
             }
         }
     }

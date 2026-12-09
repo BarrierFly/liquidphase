@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
-import org.liquidphase.element.ElementBlocks;
+import org.liquidphase.scheduledtick.ScheduledTickComponents;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingExtra;
 
@@ -50,6 +50,6 @@ public final class RepeaterFillingFluid extends FillingFluid {
     @Override
     protected void animateTick(Level level, BlockPos pos, FluidState state, RandomSource random) {
         int extra = FillingFluids.extraOf(state);
-        ElementBlocks.animateTick(level.getBlockState(pos), level, pos, random, extra);
+        ScheduledTickComponents.animateTick(level.getBlockState(pos), level, pos, random, extra);
     }
 }
