@@ -171,6 +171,13 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                     failures.add(line);
                 }
             }
+            // 场景八（0.3.1）：侦测器"无效面"叉形贴图必须跟着宿主形状走。
+            for (String line : runObserverInvalidFaceRegression(context, sp, bright)) {
+                LiquidPhase.LOGGER.info("[gametest] {}", line);
+                if (line.contains("FAIL")) {
+                    failures.add(line);
+                }
+            }
 
             // 侦测器脉冲用的东侧石头会挡住观察面五官；照片阶段移走（移除本身也会触发一次 updateShape）。
             sp.getServer().runOnServer(server -> {
@@ -196,6 +203,12 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
                 "observer_face_east");
             shot(context, sp, bright.offset(36, 0, 20), -2.0, 1.1, 1.5, 0.5, 0.6, 1.5,
                 "observer_port_west");
+            // 侦测器"无效面"（0.3.1）：下半楼梯朝北、观察面朝北 → 五官的眼睛换叉；
+            // 另一格楼梯朝南 → 输出口换叉。两张图对照即可看出"变的是正确的那一面"。
+            shot(context, sp, bright.offset(72, 0, 6), 0.5, 1.0, -2.2, 0.5, 0.85, 0.5,
+                "observer_invalid_front");
+            shot(context, sp, bright.offset(72, 0, 8), 0.5, 1.0, 2.2, 0.5, 0.85, 0.5,
+                "observer_invalid_port");
             // 下半楼梯上的中继器：杆/红条横跨台阶，用于人工复核逐像素落差。
             shot(context, sp, bright.offset(36, 0, 23), 2.2, 1.4, 3.0, 0.5, 0.8, 0.5,
                 "scheduled_tick_stair");
@@ -1170,6 +1183,140 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
         context.waitTicks(4);
         LiquidPhase.LOGGER.info("[gametest] table-only bypass write re-rendered its section (markDirty ok)");
         return null;
+    }
+
+    /**
+     * 侦测器"无效面"客户端回归（0.3.1）：宿主整面遮住观察面/输出面时，该面必须用叉形贴图；
+     * **宿主形状变化后**（在这里是把旁边的遮挡方块挖掉/放回）该面必须立刻换回/换成叉形，
+     * 并且只有被遮住的那一面变。
+     * <p>
+     * 直接读客户端烘焙模型的贴图名（{@code scheduled_tick_observer_front_invalid} /
+     * {@code ..._port_invalid}），再对"当前客户端数据"强制重建一次 section 比对 indexCount，
+     * 确保网格真的按新数据重建（而不是靠旧缓存继续画）。
+     */
+    private static List<String> runObserverInvalidFaceRegression(ClientGameTestContext context,
+            TestSingleplayerContext sp, BlockPos origin) {
+        List<String> out = new ArrayList<>();
+        // 独立 section（x+72）里的下半楼梯：朝北 = 高半格在北 → 北脸整面（观察面被盖住），
+        // 南脸只有半格（输出口露出）。侦测器 facing=north。
+        BlockPos pos = origin.offset(72, 0, 6);
+        sp.getServer().runOnServer(server -> {
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (level == null) {
+                return;
+            }
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlockAndUpdate(pos.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+                }
+            }
+            BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+            level.setBlockAndUpdate(pos, stair);
+            org.liquidphase.scheduledtick.ScheduledTickComponents.place(
+                level, pos, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        });
+        context.waitTicks(3);
+
+        // 1) 观察面被整面盖住 → 五官换成叉；输出口露出 → 正常。
+        out.addAll(context.computeOnClient(client -> inspectObserverFaceSprites(client, pos)));
+        // 2) 宿主形状变化（楼梯朝向翻到南）：北脸露出、南脸整面 → 两面角色对调。
+        //    这一条钉住"宿主形状变化时及时更新，并且更新的是正确的那一面"。
+        sp.getServer().runOnServer(server -> {
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (level == null) {
+                return;
+            }
+            BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH);
+            level.setBlockAndUpdate(pos, stair);
+            org.liquidphase.scheduledtick.ScheduledTickComponents.place(
+                level, pos, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        });
+        context.waitTicks(3);
+        out.addAll(context.computeOnClient(client -> inspectObserverFaceSprites(client, pos)));
+        // 3) 恢复成"观察面被盖住"的状态，供截图（叉形眼睛）。
+        sp.getServer().runOnServer(server -> {
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (level == null) {
+                return;
+            }
+            BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+            level.setBlockAndUpdate(pos, stair);
+            org.liquidphase.scheduledtick.ScheduledTickComponents.place(
+                level, pos, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        });
+        // 4) 另一格：楼梯朝南（南脸整面）→ 输出口换叉，用来对照"变的是另一面"。
+        BlockPos portPos = origin.offset(72, 0, 8);
+        sp.getServer().runOnServer(server -> {
+            ServerLevel level = server.getLevel(Level.OVERWORLD);
+            if (level == null) {
+                return;
+            }
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlockAndUpdate(portPos.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+                }
+            }
+            BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH);
+            level.setBlockAndUpdate(portPos, stair);
+            org.liquidphase.scheduledtick.ScheduledTickComponents.place(
+                level, portPos, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH);
+        });
+        context.waitTicks(3);
+        out.addAll(context.computeOnClient(client -> inspectObserverFaceSprites(client, portPos)));
+        return out;
+    }
+
+    /** 读该格侦测器发出的两个面贴图名，断言"无效面"与宿主遮挡一致。 */
+    private static List<String> inspectObserverFaceSprites(Minecraft mc, BlockPos pos) {
+        List<String> out = new ArrayList<>();
+        BlockState state = mc.level.getBlockState(pos);
+        BlockModelShaper shaper = mc.getBlockRenderer().getBlockModelShaper();
+        TextureAtlas atlas = (TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        SpriteFinder spriteFinder = atlas instanceof FabricSpriteAtlasTexture fabricAtlas
+            ? fabricAtlas.spriteFinder() : null;
+        if (spriteFinder == null) {
+            out.add("invalid face FAIL no sprite finder");
+            return out;
+        }
+        MutableMesh mesh = Renderer.get().mutableMesh();
+        mesh.clear();
+        ((FabricBlockStateModel) shaper.getBlockModel(state))
+            .emitQuads(mesh.emitter(), mc.level, pos, state, RandomSource.create(), direction -> false);
+        java.util.Set<String> sprites = new java.util.HashSet<>();
+        mesh.forEachMutable(quad -> {
+            TextureAtlasSprite sprite = spriteFinder.find(quad);
+            if (sprite != null) {
+                sprites.add(sprite.contents().name().toString());
+            }
+        });
+        int extra = FillingExtras.get(mc.level, pos);
+        boolean frontBlocked = !RedstoneBlocks.exposed(state, FillingExtra.facing(extra));
+        boolean portBlocked = !RedstoneBlocks.exposed(state, FillingExtra.facing(extra).getOpposite());
+        boolean frontInvalidSprite = sprites.stream()
+            .anyMatch(name -> name.contains("scheduled_tick_observer_front_invalid"));
+        boolean portInvalidSprite = sprites.stream()
+            .anyMatch(name -> name.contains("scheduled_tick_observer_port_invalid"));
+        boolean frontNormal = sprites.stream().anyMatch(name -> name.endsWith("scheduled_tick_observer_front"));
+        boolean portNormal = sprites.stream().anyMatch(
+            name -> name.endsWith("scheduled_tick_observer_port") || name.endsWith("scheduled_tick_observer_port_on"));
+        out.add(("invalid face pos=%s host=%s extra=%s frontBlocked=%s portBlocked=%s sprites=%s")
+            .formatted(pos, BuiltInRegistries.BLOCK.getKey(state.getBlock()),
+                FillingExtra.describe(extra), frontBlocked, portBlocked, sprites));
+        if (frontBlocked != frontInvalidSprite || frontBlocked == frontNormal) {
+            out.add("invalid face FAIL observation face sprite does not follow the host shape (blocked="
+                + frontBlocked + ", invalidSprite=" + frontInvalidSprite
+                + ", normalSprite=" + frontNormal + ")");
+        }
+        if (portBlocked != portInvalidSprite || portBlocked == portNormal) {
+            out.add("invalid face FAIL output face sprite does not follow the host shape (blocked="
+                + portBlocked + ", invalidSprite=" + portInvalidSprite
+                + ", normalSprite=" + portNormal + ")");
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------

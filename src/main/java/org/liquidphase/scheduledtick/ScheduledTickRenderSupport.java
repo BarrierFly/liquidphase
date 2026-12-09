@@ -18,7 +18,9 @@ import org.liquidphase.filling.FillingHelper;
  *   <li>比较器：{@code liquidphase:block/scheduled_tick_comparator[_on][_subtract]}，同上；</li>
  *   <li>侦测器：{@code liquidphase:block/scheduled_tick_observer[_<facing>][_on]}；16×16 正常比例、
  *       固定在方块内（不抬升），只含侦测面五官与输出面输出口两个平面。
- *       **六个朝向各自预烘焙**，运行期不旋转（单面平面转向后容易被区块网格按旧朝向剔除）。</li>
+ *       **六个朝向各自预烘焙**，运行期不旋转（单面平面转向后容易被区块网格按旧朝向剔除）。
+ *       观察面/输出面被宿主整面盖住（无法输入/输出）时，该面改用叉形"无效"贴图：
+ *       模型 id 追加 {@code _front_invalid} / {@code _port_invalid} / {@code _invalid}。</li>
  *   <li>材料填充（0.2.5 起）：{@code liquidphase:block/filling_<obsidian|ice|frosted_0..3>}
  *       ——内缩 0.25px 的覆盖立方体。它不再写进 blockstate，而是由动态模型发射：
  *       这样每个 quad 可以**各自**按材质透明度选渲染图层，宿主几何保持原图层。</li>
@@ -83,6 +85,17 @@ public final class ScheduledTickRenderSupport {
 
     /** {@return 子模型 id（{@code namespace:path}，不带 {@code .json}）} */
     public static String subModelId(int extra) {
+        return subModelId(extra, false, false);
+    }
+
+    /**
+     * {@return 子模型 id；侦测器按两个面各自是否"无效"（宿主整面盖住）选叉形贴图变体}
+     * <p>
+     * 只有侦测器有"无效面"：中继器/比较器的 I/O 面被盖住只是不工作，几何上没有对应的
+     * 叉形贴图。{@code frontInvalid} = 观察面（五官）被整面盖住，{@code portInvalid} =
+     * 输出面（输出口）被整面盖住。
+     */
+    public static String subModelId(int extra, boolean frontInvalid, boolean portInvalid) {
         FillingExtra.Kind kind = FillingExtra.kind(extra);
         return switch (kind) {
             case REDSTONE -> "liquidphase:block/redstone_filling_" + FillingExtra.power(extra);
@@ -94,14 +107,39 @@ public final class ScheduledTickRenderSupport {
                 + (FillingExtra.subtractMode(extra) ? "_subtract" : "");
             case OBSERVER -> "liquidphase:block/scheduled_tick_observer"
                 + (FillingExtra.facing(extra) == Direction.NORTH ? "" : "_" + FillingExtra.facing(extra).getName())
-                + (FillingExtra.powered(extra) ? "_on" : "");
+                + (FillingExtra.powered(extra) ? "_on" : "")
+                + (frontInvalid && portInvalid ? "_invalid"
+                    : frontInvalid ? "_front_invalid"
+                    : portInvalid ? "_port_invalid" : "");
             default -> "liquidphase:block/dynamic";
         };
     }
 
     /** {@return 子模型路径（去掉 {@code liquidphase:} 前缀，动态模型表用它做键）} */
     public static String subModelPath(int extra) {
-        return stripNamespace(subModelId(extra));
+        return subModelPath(extra, false, false);
+    }
+
+    /** {@return 子模型路径（去掉 {@code liquidphase:} 前缀）；侦测器按无效面选变体} */
+    public static String subModelPath(int extra, boolean frontInvalid, boolean portInvalid) {
+        return stripNamespace(subModelId(extra, frontInvalid, portInvalid));
+    }
+
+    /**
+     * {@return 观察面（五官）是否"无效"：宿主在这一面有完整整面，无法观测}
+     * <p>
+     * 与 I/O 门控同一口径（{@code RedstoneBlocks.exposed} 的整面判定）。只对侦测器有意义。
+     */
+    public static boolean observerFrontInvalid(BlockState host, int extra) {
+        return FillingExtra.kind(extra) == FillingExtra.Kind.OBSERVER
+            && !org.liquidphase.redstone.RedstoneBlocks.exposed(host, FillingExtra.facing(extra));
+    }
+
+    /** {@return 输出面（输出口）是否"无效"：宿主在这一面有完整整面，无法输出} */
+    public static boolean observerPortInvalid(BlockState host, int extra) {
+        return FillingExtra.kind(extra) == FillingExtra.Kind.OBSERVER
+            && !org.liquidphase.redstone.RedstoneBlocks.exposed(host,
+                FillingExtra.facing(extra).getOpposite());
     }
 
     /** {@return 任意 {@code liquidphase:} 模型 id 去掉前缀后的路径} */
@@ -162,7 +200,15 @@ public final class ScheduledTickRenderSupport {
         return org.liquidphase.filling.FillingExtras.get(level, pos);
     }
 
-    /** 供渲染缓存键使用：宿主形状 + 条目 + 材料填充 → 稳定键。 */
-    public record GeometryKey(int extra, long pos, int shapeIdentity, String overlay) {
+    /**
+     * 供渲染缓存键使用：宿主形状 + 条目 + 材料填充 + 侦测器无效面 → 稳定键。
+     * <p>
+     * {@code invalidFaces} 必须进键：侦测器的"叉形无效贴图"由**宿主当前形状**决定
+     * （{@code Block.isFaceFull}），宿主形状变化（放/挖邻居方块、台阶朝向变化、活塞推动）
+     * 会让同一份状态/同一条目渲染出不同子模型；漏掉它，区块网格会继续用旧缓存，
+     * 叉形不出现或残留。
+     */
+    public record GeometryKey(int extra, long pos, int shapeIdentity, String overlay,
+                              int invalidFaces) {
     }
 }

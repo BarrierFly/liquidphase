@@ -55,7 +55,7 @@ import org.liquidphase.filling.FillingHelper;
  */
 public final class FillingDynamicModelModern {
 
-    /** 全部子模型（相对 {@code liquidphase:} 的路径）：16 外壳 + 16 中继器 + 4 比较器 + 12 侦测器 + 6 材料填充。 */
+    /** 全部子模型（相对 {@code liquidphase:} 的路径）：16 外壳 + 16 中继器 + 4 比较器 + 48 侦测器 + 6 材料填充。 */
     private static final String[] SUB_PATHS = buildSubPaths();
 
     private static final ModelBaker.SharedOperationKey<Map<String, Object>> PARTS_KEY =
@@ -66,9 +66,10 @@ public final class FillingDynamicModelModern {
 
     private static String[] buildSubPaths() {
         String[] facings = {"", "_south", "_east", "_west", "_up", "_down"};
+        String[] variants = {"", "_front_invalid", "_port_invalid", "_invalid"};
         String[] overlays = {"filling_obsidian", "filling_ice",
             "filling_frosted_0", "filling_frosted_1", "filling_frosted_2", "filling_frosted_3"};
-        String[] ids = new String[16 + 16 + 4 + facings.length * 2 + overlays.length];
+        String[] ids = new String[16 + 16 + 4 + facings.length * 2 * variants.length + overlays.length];
         int i = 0;
         for (int power = 0; power < 16; power++) {
             ids[i++] = "block/redstone_filling_" + power;
@@ -83,9 +84,13 @@ public final class FillingDynamicModelModern {
             ids[i++] = "block/scheduled_tick_comparator" + ((variant & 1) != 0 ? "_on" : "")
                 + ((variant & 2) != 0 ? "_subtract" : "");
         }
+        // 侦测器：6 朝向 × on/off × (正常 / 观察面无效 / 输出面无效 / 两面都无效)。
         for (String suffix : facings) {
-            ids[i++] = "block/scheduled_tick_observer" + suffix;
-            ids[i++] = "block/scheduled_tick_observer" + suffix + "_on";
+            for (String state : new String[]{"", "_on"}) {
+                for (String invalid : variants) {
+                    ids[i++] = "block/scheduled_tick_observer" + suffix + state + invalid;
+                }
+            }
         }
         // 材料填充覆盖层（0.2.5）：由动态模型发射，逐 quad 选图层。
         for (String overlay : overlays) {
@@ -191,7 +196,11 @@ public final class FillingDynamicModelModern {
             if (!ScheduledTickRenderSupport.hasGeometry(extra)) {
                 return;
             }
-            Object part = this.parts.get(ScheduledTickRenderSupport.subModelPath(extra));
+            // 侦测器：观察面/输出面被宿主整面盖住时，该面改用叉形"无效"贴图。
+            boolean frontInvalid = ScheduledTickRenderSupport.observerFrontInvalid(state, extra);
+            boolean portInvalid = ScheduledTickRenderSupport.observerPortInvalid(state, extra);
+            Object part = this.parts.get(
+                ScheduledTickRenderSupport.subModelPath(extra, frontInvalid, portInvalid));
             if (part == null) {
                 return;
             }
@@ -283,8 +292,12 @@ public final class FillingDynamicModelModern {
             // 只有中继器/比较器依赖宿主形状；侦测器固定在方块内，形状变化不应导致重画。
             VoxelShape shape = ScheduledTickRenderSupport.terrainLift(extra)
                 ? state.getCollisionShape(view, pos, CollisionContext.empty()) : null;
+            // 侦测器的"叉形无效贴图"由宿主在观察面/输出面是否整面遮挡决定：这两个位
+            // 必须进缓存键，否则宿主形状变化后 section 会继续用旧网格（叉形不出现/残留）。
+            int invalidFaces = (ScheduledTickRenderSupport.observerFrontInvalid(state, extra) ? 1 : 0)
+                | (ScheduledTickRenderSupport.observerPortInvalid(state, extra) ? 2 : 0);
             return new ScheduledTickRenderSupport.GeometryKey(extra, pos.asLong(),
-                shape == null ? 0 : System.identityHashCode(shape), overlay);
+                shape == null ? 0 : System.identityHashCode(shape), overlay, invalidFaces);
         }
     }
 

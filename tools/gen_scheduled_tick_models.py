@@ -429,7 +429,7 @@ OPPOSITE = {
 }
 
 
-def _plane_for(face):
+def _plane_for(face, texture="#front"):
     """{@return 在该方块边界外侧 0.01 的 16×16 双面平面元素（face + 对面）}
 
     两个面共用同一张整图 UV：原版 FaceBakery 按顶点位置计算法线并重绕序，
@@ -451,8 +451,8 @@ def _plane_for(face):
     else:
         raise ValueError(face)
     return {"from": frm, "to": to,
-            "faces": {face: {"uv": [0, 0, 16, 16], "texture": "#front"},
-                      OPPOSITE[face]: {"uv": [0, 0, 16, 16], "texture": "#front"}}}
+            "faces": {face: {"uv": [0, 0, 16, 16], "texture": texture},
+                      OPPOSITE[face]: {"uv": [0, 0, 16, 16], "texture": texture}}}
 
 
 def observer_model(out_dir, facing, powered):
@@ -485,7 +485,81 @@ def observer_model(out_dir, facing, powered):
     return out_id
 
 
-def make_observer_cutout(zf, out_dir, source, out_name, rect):
+# "无效"面（宿主把该面整面盖住、无法输入/输出）：五官的眼睛、输出口的圆口都换成叉。
+# 变体 id 后缀：`_front_invalid` / `_port_invalid`，两者都无效时 `_invalid`。
+OBSERVER_INVALID = {
+    "front": ("scheduled_tick_observer_front_invalid", "#front_invalid"),
+    "port": ("scheduled_tick_observer_port_invalid", "#back_invalid"),
+}
+
+
+def observer_invalid_model(out_dir, facing, powered, front_invalid, port_invalid):
+    """{@return 侦测器模型；两个面各自按"是否被宿主整面盖住"选正常或叉形贴图}"""
+    front = "scheduled_tick_observer_front"
+    back = "scheduled_tick_observer_port" + ("_on" if powered else "")
+    front_face, back_face = OBSERVER_FACES[facing]
+    front_element = _plane_for(front_face,
+                               OBSERVER_INVALID["front"][1] if front_invalid else "#front")
+    back_element = _plane_for(back_face,
+                              OBSERVER_INVALID["port"][1] if port_invalid else "#back")
+    textures = {
+        "particle": "liquidphase:block/" + front,
+        "front": "liquidphase:block/" + front,
+        "back": "liquidphase:block/" + back,
+    }
+    if front_invalid:
+        textures["front_invalid"] = "liquidphase:block/" + OBSERVER_INVALID["front"][0]
+    if port_invalid:
+        textures["back_invalid"] = "liquidphase:block/" + OBSERVER_INVALID["port"][0]
+    out = {
+        "ambientocclusion": False,
+        "textures": textures,
+        "elements": [front_element, back_element],
+    }
+    suffix = "" if facing == "north" else "_" + facing
+    variant = ""
+    if front_invalid and port_invalid:
+        variant = "_invalid"
+    elif front_invalid:
+        variant = "_front_invalid"
+    elif port_invalid:
+        variant = "_port_invalid"
+    out_id = "scheduled_tick_observer" + suffix + ("_on" if powered else "") + variant
+    target = out_dir / "assets" / "liquidphase" / "models" / "block" / (out_id + ".json")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(out, separators=(",", ":"), sort_keys=False), encoding="utf-8")
+    return out_id
+
+
+def draw_x(pixels, box, color, thickness=2):
+    """在 16×16 像素图上、给定矩形内画一个叉（两条对角线），就地修改。
+
+    画之前先把该矩形内的像素清空（alpha=0）："无效"面不是叠一个叉在原图案上，
+    而是把原来的形状（眼睛 / 圆形输出口）整个换成叉。
+    """
+    x0, y0, x1, y1 = box
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if 0 <= x < 16 and 0 <= y < 16:
+                pixels[y][x] = (0, 0, 0, 0)
+    width = x1 - x0
+    height = y1 - y0
+    span = max(width, height)
+    if span <= 0:
+        return
+    for i in range(span + 1):
+        fx = x0 + i * width / span
+        fy = y0 + i * height / span
+        gx = x0 + (span - i) * width / span
+        for d in range(thickness):
+            for (px, py) in ((round(fx) + d, round(fy) + d), (round(gx) - d, round(fy) + d)):
+                if x0 <= px <= x1 and y0 <= py <= y1 and 0 <= px < 16 and 0 <= py < 16:
+                    pixels[py][px] = color
+
+
+def make_observer_cutout(zf, out_dir, source, out_name, rect, x_boxes=(), x_color=None,
+                         x_thickness=1):
+    """裁切侦测器的一块面；给定 ``x_boxes`` 时把这些区域里的形状换成叉（"无效"面）。"""
     pixels = texture_pixels(zf, source)
     x0, y0, x1, y1 = rect
     out = []
@@ -498,6 +572,8 @@ def make_observer_cutout(zf, out_dir, source, out_name, rect):
             else:
                 line.append((0, 0, 0, 0))
         out.append(line)
+    for box in x_boxes:
+        draw_x(out, box, x_color, thickness=x_thickness)
     write_png(out_dir / "assets" / "liquidphase" / "textures" / "block" / (out_name + ".png"),
               16, 16, out)
 
@@ -541,23 +617,44 @@ def main():
 
         # 侦测器：五官（正面中央面板）/ 输出口（背面中央端口）。
         # 区域取自原版贴图：正面 y=6..14、x=1..14；背面 y=5..10、x=5..10。
+        # "无效"变体：宿主把该面整面盖住（无法输入/输出）时，五官的眼睛与输出口的圆口
+        # 换成叉——区域取原版眼睛/圆口所在的像素范围，叉线用原版眼睛的黑色。
         make_observer_cutout(zf, out_dir, "observer_front", "scheduled_tick_observer_front",
                              (1, 6, 14, 14))
         make_observer_cutout(zf, out_dir, "observer_back", "scheduled_tick_observer_port",
                              (5, 5, 10, 10))
         make_observer_cutout(zf, out_dir, "observer_back_on", "scheduled_tick_observer_port_on",
                              (5, 5, 10, 10))
+        # "无效"变体：宿主把该面整面盖住（无法输入/输出）时，五官的**两只眼睛**、
+        # 输出口的**圆形端口**各自换成叉——不是把整张脸换成一个叉。
+        # 眼睛在原版贴图上占 x=2..5 / x=10..13、y=8..11 两块（含眼眶），各取 4×4 画叉；
+        # 圆形端口占 (5,5)-(10,10)，整块换成叉。叉线用原版眼睛的黑色。
+        make_observer_cutout(zf, out_dir, "observer_front", "scheduled_tick_observer_front_invalid",
+                             (1, 6, 14, 14),
+                             x_boxes=[(2, 8, 5, 11), (10, 8, 13, 11)],
+                             x_color=(0, 0, 0, 255), x_thickness=1)
+        make_observer_cutout(zf, out_dir, "observer_back", "scheduled_tick_observer_port_invalid",
+                             (5, 5, 10, 10), x_boxes=[(5, 5, 10, 10)], x_color=(0, 0, 0, 255),
+                             x_thickness=1)
+        make_observer_cutout(zf, out_dir, "observer_back_on", "scheduled_tick_observer_port_invalid_on",
+                             (5, 5, 10, 10), x_boxes=[(5, 5, 10, 10)], x_color=(0, 0, 0, 255),
+                             x_thickness=1)
         for facing in OBSERVER_FACES:
             for powered in (False, True):
                 written.append(observer_model(out_dir, facing, powered))
+                for front_invalid in (False, True):
+                    for port_invalid in (False, True):
+                        if front_invalid or port_invalid:
+                            written.append(observer_invalid_model(
+                                out_dir, facing, powered, front_invalid, port_invalid))
 
         dynamic = out_dir / "assets" / "liquidphase" / "models" / "block" / "dynamic.json"
         dynamic.parent.mkdir(parents=True, exist_ok=True)
         dynamic.write_text("{\"textures\":{}}", encoding="utf-8")
         written.append("dynamic")
 
-    expected = 16 + 4 + 6 * 2 + 1
-    print("wrote %d scheduled-tick component models + 7 textures -> %s" % (len(written), out_dir))
+    expected = 16 + 4 + 6 * 2 * 4 + 1
+    print("wrote %d scheduled-tick component models + 9 textures -> %s" % (len(written), out_dir))
     if len(written) != expected:
         print("ERROR: expected %d models, wrote %d" % (expected, len(written)), file=sys.stderr)
         return 1

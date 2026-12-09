@@ -82,8 +82,11 @@ public final class FillingDynamicModelLegacy {
                 + ((variant & 1) != 0 ? "_on" : "") + ((variant & 2) != 0 ? "_subtract" : "")));
         }
         for (String suffix : new String[]{"", "_south", "_east", "_west", "_up", "_down"}) {
-            ids.add(rl("block/scheduled_tick_observer" + suffix));
-            ids.add(rl("block/scheduled_tick_observer" + suffix + "_on"));
+            for (String state : new String[]{"", "_on"}) {
+                for (String invalid : new String[]{"", "_front_invalid", "_port_invalid", "_invalid"}) {
+                    ids.add(rl("block/scheduled_tick_observer" + suffix + state + invalid));
+                }
+            }
         }
         // 材料填充覆盖层（0.2.5）：黑曜石 + 冰 + 霜冰 4 档裂纹。
         for (String overlay : new String[]{"filling_obsidian", "filling_ice",
@@ -143,8 +146,12 @@ public final class FillingDynamicModelLegacy {
             if (!ScheduledTickRenderSupport.hasGeometry(extra)) {
                 return;
             }
-            BakedModel part = this.parts.get(rl(
-                ScheduledTickRenderSupport.subModelId(extra).substring("liquidphase:".length())));
+            // 侦测器：观察面/输出面被宿主整面盖住时，该面改用叉形"无效"贴图。
+            boolean frontInvalid = ScheduledTickRenderSupport.observerFrontInvalid(state, extra);
+            boolean portInvalid = ScheduledTickRenderSupport.observerPortInvalid(state, extra);
+            BakedModel part = this.parts.get(rl(ScheduledTickRenderSupport
+                .subModelId(extra, frontInvalid, portInvalid)
+                .substring("liquidphase:".length())));
             if (part == null) {
                 return;
             }

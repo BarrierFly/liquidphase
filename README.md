@@ -52,7 +52,8 @@
 - **渲染**：中继器/比较器只显示杆（红石火把，含点亮光晕）和红条，按
   1/16 像素列逐列搭在宿主顶面（台阶上会有逐像素落差），不再画 2px 平滑石底板。
   **中继器锁定态显示原版锁形**：活动杆被基岩锁条替换、固定杆保留（锁条同样逐列贴宿主顶面）；
-  未锁定态仍是两根杆。侦测器只显示"脸部"和输出口两块裁切平面
+  未锁定态仍是两根杆。侦测器只显示"脸部"和输出口两块裁切平面；观察面或输出面被宿主整面盖住时，
+  该面换成叉形"无效"贴图（眼睛 / 圆形端口变叉），另一面保持原样
   （六朝向预烘焙、固定在方块内、画在宿主相应表面外侧一层、双面内外可见），
   不显示任何完整表面。
   **输入/输出按宿主相应面露出判定**：红石/中继器/比较器的输入/输出、中继器/比较器的侧向输入、
@@ -258,6 +259,8 @@
 11. **侦测器只渲染 16×16 的五官与输出口**：六朝向预烘焙，位置固定在方块内、画在宿主
     相应表面外侧 0.01；平面双面（方块内外都可见）；不渲染侧面/顶面/底面。楼梯等形状
     变化较大的宿主上，两张平面可能与宿主露出的侧脸重叠（被遮住的部分本来就不可见）。
+    **观察面/输出面被宿主整面盖住时，该面换成叉形"无效"贴图**（眼睛、圆形端口变叉），
+    另一面不变；判定跟着宿主当前形状走，宿主形状变化后立刻重画到正确的子模型。
 12. **元件 I/O 的"露出"是整面判定**：`Block.isFaceFull` 为 false 即视为露出（与红石填充
     同一口径）；部分被宿主覆盖的面仍可作为输入/输出面。
 14. **元件填充与原版独立方块的行为差异（详见 `docs/element-consistency-audit.md`）：
@@ -319,6 +322,8 @@ One block = the host block itself + at most one filling.
   Observers draw only the 16×16 "face" and "output port" cutout
   planes (six facings pre-baked, fixed in the block, drawn 0.01 outside the host's corresponding surface, double-sided
   so they are visible from inside and outside), with no side/top/bottom faces.
+  When the host fully covers the detection or output face, that face switches to a crossed-out "invalid" texture
+  (the eyes / the round port become an X) while the other face stays normal.
   **I/O follows the host faces**: repeater/comparator input and output, comparator side inputs, repeater locking, and
   the observer's detection/output faces are all gated by whether the host face is exposed; redstone wire also connects
   to scheduled-tick component hosts (both faces of a repeater/comparator, the output face of an observer).
@@ -473,7 +478,9 @@ files (`Unsupported class file major version 69`) — use a newer loader or JDK 
 11. **Observers draw only the 16×16 face and output-port cutouts**: six facings are pre-baked, fixed in the block and
     drawn 0.01 outside the host's corresponding surface; the planes are double-sided (visible from inside and outside
     the block); no side/top/bottom faces. On strongly shaped hosts (stairs) the planes may overlap the host's exposed
-    side (the covered part is invisible by definition).
+    side (the covered part is invisible by definition). **A face the host fully covers shows a crossed-out "invalid"
+    texture instead** (eyes / round port become an X), the other face is unchanged, and the choice follows the host's
+    current shape, so a shape change repaints the right face.
 12. **Scheduled-tick component I/O exposure is face-level**: `Block.isFaceFull == false` counts as exposed (the same rule as the
     redstone filling); a partially covered face can still act as an input/output face.
 13. **`TryFindLand` on 1.21.11** still sees a filled cell as non-empty and refuses it as a land target;

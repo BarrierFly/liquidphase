@@ -31,6 +31,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import org.liquidphase.LiquidPhase;
 import org.liquidphase.LiquidPhaseConfig;
 import org.liquidphase.scheduledtick.ScheduledTickComponents;
+import org.liquidphase.scheduledtick.ScheduledTickRenderSupport;
 import org.liquidphase.fluid.FillingFluids;
 import org.liquidphase.filling.Filling;
 import org.liquidphase.filling.FillingAbsorption;
@@ -96,6 +97,7 @@ public final class FillingSelfTest {
             checkComponentPlacementByPlayer(level, base);
             checkComponentBlockAbsorption(level, base);
             checkComponentSignalGating(level, base.offset(24, 1, 6));
+            checkObserverInvalidFaces(level, base.offset(24, 1, 14));
             checkComponentTuning(level, base.offset(44, 1, 0));
             // 0.2.7 元件一致性审计的修复回归（A/B/C/D/E/F/G/J/K/L）
             checkComponentNotifications(level, base.offset(60, 1, 0));
@@ -1605,6 +1607,95 @@ public final class FillingSelfTest {
     }
 
     /**
+     * 侦测器"无效面"（0.3.1）：宿主在观察面/输出面整面遮挡时，该面改用叉形贴图。
+     * <p>
+     * 断言的是**选择逻辑**（服务端可跑的纯函数），不依赖客户端烘焙：
+     * <ol>
+     *   <li>下半楼梯朝北：北脸整面被盖住、南脸露出 → 观察面朝北时 front 无效、port 正常；</li>
+     *   <li>观察面朝南时正好相反；</li>
+     *   <li>朝上/朝下时两面都露出 → 都不是无效；</li>
+     *   <li>**宿主形状变化**（把楼梯换成整格方块）后，两面都变成无效——这正是"及时更新"的判据；</li>
+     *   <li>子模型 id 与两个无效位一致（`_front_invalid` / `_port_invalid` / `_invalid`），
+     *       且三个变体的资源都在包里（`checkComponentAssets` 另查一遍）。</li>
+     * </ol>
+     */
+    private static void checkObserverInvalidFaces(ServerLevel level, BlockPos origin) {
+        BlockState stair = Blocks.OAK_STAIRS.defaultBlockState()
+            .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        BlockPos pos = origin;
+        level.setBlockAndUpdate(pos, stair);
+        assertTrue("invalid face: the test stair really hides its north face and exposes its south face",
+            !RedstoneBlocks.exposed(stair, Direction.NORTH) && RedstoneBlocks.exposed(stair, Direction.SOUTH));
+
+        // 1) 观察面朝北（被盖住）、输出面朝南（露出）
+        assertTrue("invalid face: observer facing the covered north face is placed",
+            ScheduledTickComponents.place(level, pos, stair, FillingExtra.Kind.OBSERVER, Direction.NORTH));
+        int northExtra = FillingExtras.get(level, pos);
+        assertTrue("invalid face: a covered observation face marks the front invalid",
+            ScheduledTickRenderSupport.observerFrontInvalid(stair, northExtra));
+        assertTrue("invalid face: an exposed output face keeps the normal port",
+            !ScheduledTickRenderSupport.observerPortInvalid(stair, northExtra));
+        assertTrue("invalid face: the north observer picks the front-invalid model (got "
+                + ScheduledTickRenderSupport.subModelId(northExtra, true, false) + ")",
+            ScheduledTickRenderSupport.subModelId(northExtra, true, false)
+                .equals("liquidphase:block/scheduled_tick_observer_front_invalid"));
+
+        // 2) 观察面朝南（露出）、输出面朝北（被盖住）——必须反过来
+        FillingExtras.set(level, pos, FillingExtra.EMPTY);
+        assertTrue("invalid face: observer facing the exposed south face is placed",
+            ScheduledTickComponents.place(level, pos, stair, FillingExtra.Kind.OBSERVER, Direction.SOUTH));
+        int southExtra = FillingExtras.get(level, pos);
+        assertTrue("invalid face: an exposed observation face keeps the normal front",
+            !ScheduledTickRenderSupport.observerFrontInvalid(stair, southExtra));
+        assertTrue("invalid face: a covered output face marks the port invalid",
+            ScheduledTickRenderSupport.observerPortInvalid(stair, southExtra));
+        assertTrue("invalid face: the south observer picks the port-invalid model (got "
+                + ScheduledTickRenderSupport.subModelId(southExtra, false, true) + ")",
+            ScheduledTickRenderSupport.subModelId(southExtra, false, true)
+                .equals("liquidphase:block/scheduled_tick_observer_south_port_invalid"));
+        assertTrue("invalid face: both faces invalid picks the combined variant (got "
+                + ScheduledTickRenderSupport.subModelId(southExtra, true, true) + ")",
+            ScheduledTickRenderSupport.subModelId(southExtra, true, true)
+                .equals("liquidphase:block/scheduled_tick_observer_south_invalid"));
+
+        // 3) 竖直朝向：下半楼梯的顶面不是整格（露出）、底面是整格（被盖住）——
+        //    所以朝上的侦测器观察面露出、输出面（底面）无效。判定必须与宿主形状一致，
+        //    不能写死"上下都露出"。
+        FillingExtras.set(level, pos, FillingExtra.EMPTY);
+        assertTrue("invalid face: upward observer is placed",
+            ScheduledTickComponents.place(level, pos, stair, FillingExtra.Kind.OBSERVER, Direction.UP));
+        int upExtra = FillingExtras.get(level, pos);
+        assertTrue("invalid face: a bottom stair exposes its top face and hides its bottom face",
+            RedstoneBlocks.exposed(stair, Direction.UP) && !RedstoneBlocks.exposed(stair, Direction.DOWN));
+        assertTrue("invalid face: an upward observer keeps the normal front (top face exposed)",
+            !ScheduledTickRenderSupport.observerFrontInvalid(stair, upExtra));
+        assertTrue("invalid face: an upward observer marks the port invalid (bottom face is full)",
+            ScheduledTickRenderSupport.observerPortInvalid(stair, upExtra));
+
+        // 4) 宿主形状变化：整格方块两面都是完整整面 → 两面都变成"无效"。
+        //    这里直接喂条目（整格方块放不上元件，hasCavity 会拒），断言的是纯判定函数。
+        BlockState full = Blocks.SMOOTH_STONE.defaultBlockState();
+        int upEntry = FillingExtra.scheduledTickComponent(
+            FillingExtra.Kind.OBSERVER, Direction.UP, 0, false, false);
+        assertTrue("invalid face: a full-cube host hides both faces",
+            ScheduledTickRenderSupport.observerFrontInvalid(full, upEntry)
+                && ScheduledTickRenderSupport.observerPortInvalid(full, upEntry));
+        // 同一个条目在下半楼梯上只有底面无效 → 说明判定跟着宿主形状走，不跟条目走。
+        assertTrue("invalid face: the same entry follows the host shape, not the entry",
+            !ScheduledTickRenderSupport.observerFrontInvalid(stair, upEntry)
+                && ScheduledTickRenderSupport.observerPortInvalid(stair, upEntry));
+
+        // 中继器/比较器没有"无效面"贴图：判定只对侦测器成立。
+        int repeaterExtra = FillingExtra.scheduledTickComponent(
+            FillingExtra.Kind.REPEATER, Direction.NORTH, 0, false, false);
+        assertTrue("invalid face: only observers have invalid faces",
+            !ScheduledTickRenderSupport.observerFrontInvalid(stair, repeaterExtra)
+                && !ScheduledTickRenderSupport.observerPortInvalid(stair, repeaterExtra));
+
+        FillingExtras.set(level, pos, FillingExtra.EMPTY);
+    }
+
+    /**
      * 右键调档（0.2.5）：中继器延迟循环、比较器模式切换，并各自校验"无元件/不能建造时不动作"。
      */
     private static void checkComponentTuning(ServerLevel level, BlockPos origin) {
@@ -1767,7 +1858,9 @@ public final class FillingSelfTest {
         }
         for (String name : new String[]{"scheduled_tick_repeater_bar", "scheduled_tick_repeater_bar_on",
             "scheduled_tick_comparator_bar", "scheduled_tick_comparator_bar_on", "scheduled_tick_observer_front",
-            "scheduled_tick_observer_port", "scheduled_tick_observer_port_on"}) {
+            "scheduled_tick_observer_port", "scheduled_tick_observer_port_on",
+            "scheduled_tick_observer_front_invalid", "scheduled_tick_observer_port_invalid",
+            "scheduled_tick_observer_port_invalid_on"}) {
             assertTrue("component texture " + name + " is shipped",
                 liquidphase$exists("/assets/liquidphase/textures/block/" + name + ".png"));
         }
@@ -1802,6 +1895,8 @@ public final class FillingSelfTest {
             mixinConfig != null && mixinConfig.contains("client.FillingRequiresRenderMixin"));
         // 侦测器 6 个朝向 × on/off 全部预烘焙：每个只有"正面五官"和"背面输出口"两块双面平面，
         // 平面在对应方块边界外侧 0.01（不会被宿主侧脸挡住），朝外 + 朝内两个面都发。
+        // 另有 3 个"无效"变体：观察面被宿主整面盖住 → `_front_invalid`（眼睛换叉）、
+        // 输出面被盖住 → `_port_invalid`（圆形端口换叉）、两面都被盖住 → `_invalid`。
         String[][] facings = {
             {"", "north", "south"}, {"_south", "south", "north"},
             {"_east", "east", "west"}, {"_west", "west", "east"},
@@ -1810,22 +1905,41 @@ public final class FillingSelfTest {
         for (String[] facing : facings) {
             for (boolean powered : new boolean[]{false, true}) {
                 String name = "scheduled_tick_observer" + facing[0] + (powered ? "_on" : "");
-                String json = liquidphase$resource("/assets/liquidphase/models/block/" + name + ".json");
-                assertTrue("observer model " + name + " exists", json != null);
-                if (json == null) {
-                    continue;
+                liquidphase$checkObserverModel(name, facing[1], facing[2], "#front", "#back");
+                String[] variants = {"_front_invalid", "_port_invalid", "_invalid"};
+                for (String variant : variants) {
+                    boolean frontInvalid = !variant.equals("_port_invalid");
+                    boolean portInvalid = !variant.equals("_front_invalid");
+                    liquidphase$checkObserverModel(name + variant, facing[1], facing[2],
+                        frontInvalid ? "#front_invalid" : "#front",
+                        portInvalid ? "#back_invalid" : "#back");
                 }
-                assertTrue("observer model " + name + " has no full side/top face",
-                    !json.contains("observer_side") && !json.contains("observer_top"));
-                assertTrue("observer model " + name + " renders double-sided front and back planes",
-                    liquidphase$countFaceTexture(json, "#front") == 2
-                        && liquidphase$countFaceTexture(json, "#back") == 2);
-                assertTrue("observer model " + name + " front plane faces " + facing[1],
-                    liquidphase$observerPlane(json, 0, facing[1], "#front"));
-                assertTrue("observer model " + name + " back plane faces " + facing[2],
-                    liquidphase$observerPlane(json, 1, facing[2], "#back"));
             }
         }
+        for (String name : new String[]{"scheduled_tick_observer_front_invalid",
+            "scheduled_tick_observer_port_invalid", "scheduled_tick_observer_port_invalid_on"}) {
+            assertTrue("invalid observer texture " + name + " is shipped",
+                liquidphase$exists("/assets/liquidphase/textures/block/" + name + ".png"));
+        }
+    }
+
+    /** 侦测器模型：两块双面平面、贴图正确、没有整面；无效变体用叉形贴图。 */
+    private static void liquidphase$checkObserverModel(String name, String frontFace, String backFace,
+                                                       String frontTexture, String backTexture) {
+        String json = liquidphase$resource("/assets/liquidphase/models/block/" + name + ".json");
+        assertTrue("observer model " + name + " exists", json != null);
+        if (json == null) {
+            return;
+        }
+        assertTrue("observer model " + name + " has no full side/top face",
+            !json.contains("observer_side") && !json.contains("observer_top"));
+        assertTrue("observer model " + name + " renders double-sided front and back planes",
+            liquidphase$countFaceTexture(json, frontTexture) == 2
+                && liquidphase$countFaceTexture(json, backTexture) == 2);
+        assertTrue("observer model " + name + " front plane faces " + frontFace,
+            liquidphase$observerPlane(json, 0, frontFace, frontTexture));
+        assertTrue("observer model " + name + " back plane faces " + backFace,
+            liquidphase$observerPlane(json, 1, backFace, backTexture));
     }
 
     /** {@return JSON 第 index 个元素是否为"face + 对面双面、位于该边界外侧 0.01、贴图/UV 给定"} */

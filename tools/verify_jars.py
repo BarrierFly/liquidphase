@@ -236,17 +236,19 @@ for ver, jar in jars():
         if len(shell_textures) != len(list(SHELL_POWERS)):
             shell_gaps.append('power textures not all distinct')
 
-        # 元件子模型/贴图：33 个模型 + 7 份裁切贴图；中继器/比较器无底板，
+        # 元件子模型/贴图：69 个模型 + 9 份裁切贴图；中继器/比较器无底板，
         # 未锁定中继器无锁存条、锁定中继器带原版基岩锁存条（固定杆 + 锁条）；
-        # 侦测器只有五官/输出口两块双面平面（朝外 + 朝内两个面）。
+        # 侦测器只有五官/输出口两块双面平面（朝外 + 朝内两个面），
+        # 另有观察面/输出面各自"被宿主整面盖住"时的叉形无效变体。
         component_gaps = []
         component_models = (
             ['scheduled_tick_repeater_%dtick%s%s' % (d, on, lock)
              for d in range(1, 5) for on in ('', '_on') for lock in ('', '_locked')]
             + ['scheduled_tick_comparator' + on + sub for on in ('', '_on') for sub in ('', '_subtract')]
-            + ['scheduled_tick_observer' + face + on
+            + ['scheduled_tick_observer' + face + on + variant
                for face in ('', '_south', '_east', '_west', '_up', '_down')
-               for on in ('', '_on')]
+               for on in ('', '_on')
+               for variant in ('', '_front_invalid', '_port_invalid', '_invalid')]
             + ['dynamic']
         )
         for model in component_models:
@@ -255,7 +257,10 @@ for ver, jar in jars():
         component_textures = ['scheduled_tick_repeater_bar', 'scheduled_tick_repeater_bar_on',
                             'scheduled_tick_comparator_bar', 'scheduled_tick_comparator_bar_on',
                             'scheduled_tick_observer_front', 'scheduled_tick_observer_port',
-                            'scheduled_tick_observer_port_on']
+                            'scheduled_tick_observer_port_on',
+                            'scheduled_tick_observer_front_invalid',
+                            'scheduled_tick_observer_port_invalid',
+                            'scheduled_tick_observer_port_invalid_on']
         for texture in component_textures:
             if 'assets/liquidphase/textures/block/%s.png' % texture not in names:
                 component_gaps.append(texture + ' (missing)')
@@ -302,6 +307,37 @@ for ver, jar in jars():
                     component_gaps.append(model + ' planes must be double-sided facing the right way')
                 if b'observer_side' in z.read(path) or b'observer_top' in z.read(path):
                     component_gaps.append(model + ' renders a side/top texture')
+        # 侦测器"无效"变体：观察面/输出面被宿主整面盖住时，该面改用叉形贴图。
+        # 3 个变体 × 6 朝向 × on/off，各自只该在对应的那一个面上用叉形贴图。
+        for face in ('', '_south', '_east', '_west', '_up', '_down'):
+            for on in ('', '_on'):
+                base = 'scheduled_tick_observer' + face + on
+                for variant, front_invalid, port_invalid in (
+                        ('_front_invalid', True, False),
+                        ('_port_invalid', False, True),
+                        ('_invalid', True, True)):
+                    model = base + variant
+                    path = 'assets/liquidphase/models/block/%s.json' % model
+                    if path not in names:
+                        component_gaps.append(model + ' (missing)')
+                        continue
+                    raw = z.read(path)
+                    if b'observer_side' in raw or b'observer_top' in raw:
+                        component_gaps.append(model + ' renders a side/top texture')
+                    if b'"cullface"' in raw:
+                        component_gaps.append(model + ' must not cull')
+                    planes = json.loads(raw).get('elements') or []
+                    if len(planes) != 2:
+                        component_gaps.append(model + ' must have two planes')
+                        continue
+                    front_tex = sorted({f.get('texture') for f in planes[0].get('faces', {}).values()})
+                    port_tex = sorted({f.get('texture') for f in planes[1].get('faces', {}).values()})
+                    want_front = ['#front_invalid'] if front_invalid else ['#front']
+                    want_port = ['#back_invalid'] if port_invalid else ['#back']
+                    if front_tex != want_front or port_tex != want_port:
+                        component_gaps.append(
+                            model + ' invalid faces %s/%s do not match blocked faces'
+                            % (front_tex, port_tex))
 
         # 渲染层 mixin 配置必须在 fabric.mod.json 里接线（仅 1.19.4–1.21.11）。
         mod = json.loads(z.read('fabric.mod.json'))

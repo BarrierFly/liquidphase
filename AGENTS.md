@@ -108,8 +108,9 @@ python tools/gen_item_textures.py src/main/resources/assets/liquidphase/textures
 python tools/gen_redstone_assets.py src/main/resources/assets/liquidphase
 
 # 6) 元件填充子模型（方案 C：从客户端 jar 取原版几何/贴图并裁切）
-#    产出 16 中继器 + 4 比较器 + 12 侦测器（6 朝向 × on/off）+ dynamic.json（共 33 个模型），
-#    以及 7 份贴图（4 红条裁切 + 3 侦测器裁切）；改了元件几何/贴图后必须重跑。
+#    产出 16 中继器 + 4 比较器 + 48 侦测器（6 朝向 × on/off × 正常/观察面无效/输出面无效/两面无效）
+#    + dynamic.json（共 69 个模型），以及 9 份贴图（4 红条裁切 + 3 侦测器裁切 + 2 叉形无效面）；
+#    改了元件几何/贴图后必须重跑。
 python tools/gen_scheduled_tick_models.py "<client-jar>" src/main/resources
 ```
 
@@ -303,13 +304,18 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
   （朝外 + 朝内两个面、同一张整图 UV；FaceBakery 按顶点位置算法线并重绕序，六版本一致），
   方块内外都可见。平面放在对应方块边界**外侧 0.01**（不是内缩），这样下半砖/楼梯的侧脸
   不会把五官/输出口埋掉。
+  **无效面（0.3.1）**：观察面或输出面被宿主整面盖住（`Block.isFaceFull`，与 I/O 门控同口径）
+  时，该面的贴图换成叉形（五官的两只眼睛 / 输出口的圆形端口各自画叉），另一面保持原样；
+  子模型 id 追加 `_front_invalid` / `_port_invalid` / `_invalid`。判定按**当前宿主形状**实时求值，
+  并且两个无效位进 `GeometryKey`——宿主形状一变（放/挖邻居、楼梯朝向变化、活塞推动）
+  就必须重画到正确的子模型。
   ⚠️ 侦测器必须预烘焙朝向，不能靠运行期 yaw/pitch：运行期旋转会让区块网格按
   **旧 nominal face/法线**做背面剔除（直发网格正常、实机不可见，0.2.4 实机排查过）。
 - ≤1.21.1 的 `emitBlockQuads` 自带 `BlockAndTintGetter + BlockPos`，可直接发几何；
   1.21.10+ 的 `BlockModelPart.emitQuads` 拿不到坐标，所以改为包装宿主 `BlockStateModel`，
   并在 `createGeometryKey` 里带上 extra/pos（否则不同格会共用缓存）。
 - 子模型由 `tools/gen_scheduled_tick_models.py` 从客户端 jar 生成（16 中继器 + 4 比较器 +
-  12 侦测器 + `dynamic.json` = 33 个模型，另有 7 份裁切贴图）；红石外壳 16 份模型/贴图
+  48 侦测器 + `dynamic.json` = 69 个模型，另有 9 份裁切贴图）；红石外壳 16 份模型/贴图
   保留为子模型。
 - 1.19.4–1.21.11：所有填充宿主方块（**含 `filling=none` 状态**）的 `ItemBlockRenderTypes`
   图层从 SOLID 升为 CUTOUT（红石外壳是透明底贴图）；26.3 由贴图透明度自动推导。
@@ -974,7 +980,7 @@ pos 自己，回环到本格时会按周围电源重算、把用户明确给定�
 
 `-Dliquidphase.selftest=true`（或环境变量 `LIQUIDPHASE_SELFTEST=true`）启动服务端会在
 `ServerLifecycleEvents.SERVER_STARTED` 跑 `selftest/FillingSelfTest`，断言数为
-**实测 0.3.0（锁定锁形 + 区块回包 REPLACE + requiresRender 补门后）：1.19.4/1.20.1/1.21.1 = 704、1.21.10 = 703、1.21.11 = 702、26.3 = 701，全部 0 failed**。
+**实测 0.3.1（侦测器无效面后）：1.19.4/1.20.1/1.21.1 = 907、1.21.10 = 906、1.21.11 = 905、26.3 = 904，全部 0 failed**。
 0.3.0 新增**填充流体出口**回归：登记/354 状态数、旁路表 348 值双射、坐标入口与
 `FillingFluids.stateAt` 同实例、方块状态入口维持空、`isEmpty`/`hasFilling`/`isWater` 合同、
 容器接口接受/写入、`removeBlock` 自动实体化、`fillingFluidState` 门控、自检示例流体扩展契约、
@@ -988,8 +994,8 @@ T14（脉冲中的侦测器被吸收后计划刻仍按 tick key 执行）与 `Di
 含 0.1.20 的分派识别回归、0.1.22 的组装初始状态与组合碰撞断言、0.2.0 的旁路表读写/
 红石 updatePower/元件放置空腔/dynamic part 断言，0.2.4 新增的**元件 I/O 露出门控**
 （下半楼梯南/北脸：输入、输出、观察面、比较器 alternate、中继器锁存、红石线连接）
-与**元件资源形状**（33 个模型/7 份贴图；红条 16 像素格；侦测器 6 朝向 × on/off 各只有
-五官/输出口两块双面平面且位于正确边界外侧；未锁定中继器无锁条、锁定中继器带原版基岩锁条
+与**元件资源形状**（69 个模型/9 份贴图；红条 16 像素格；侦测器 6 朝向 × on/off × 4 个无效面组合
+各只有五官/输出口两块双面平面且位于正确边界外侧；未锁定中继器无锁条、锁定中继器带原版基岩锁条
 + 固定杆、杆面数正好是未锁定的一半），
 以及 0.2.7 新增的**元件一致性回归**：
 `checkComponentNotifications`（A：容器变化→比较器填充排刻、红石填充功率→观察者、并排二极管→锁存、
@@ -1026,7 +1032,7 @@ T14（脉冲中的侦测器被吸收后计划刻仍按 tick key 执行）与 `Di
 **右键调档**（中继器延迟循环 1→2→3→4→1、比较器模式切换、侦测器/空格不可调）、
 **充水冲落**（红石填充/元件被水冲落并清掉条目、材料填充与空格不冲落）、
 **blockstate 渲染资源**（楼梯宿主可见 + 动态 part；整格宿主/透明宿主都有动态 part；
-  33 个元件子模型 + 7 份裁切贴图存在；中继器/比较器无底板，未锁定中继器无锁条、
+  69 个元件子模型 + 9 份裁切贴图存在；中继器/比较器无底板，未锁定中继器无锁条、
   锁定中继器带原版基岩锁条（固定杆保留、活动杆替换）；侦测器 6 朝向 × on/off 只有
   五官/输出口两块双面平面且在正确边界外侧）、
 **模型几何**（内缩覆盖层/外壳子模型不带 `cullface`；`filling_*_full` 保留但不再被引用）、
