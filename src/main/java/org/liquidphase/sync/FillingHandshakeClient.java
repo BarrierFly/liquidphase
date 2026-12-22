@@ -23,7 +23,7 @@ public final class FillingHandshakeClient implements ClientModInitializer {
                 int bits = buf.readVarInt();
                 client.execute(() -> {
                     checkMismatch(bits);
-                    FillingSyncState.update(FillingHandshake.hasFilling(bits));
+                    FillingSyncState.update(bits);
                     if (FillingHandshake.hasFilling(bits)
                         && org.liquidphase.LiquidPhaseConfig.get().fillingEnabled) {
                         FillingExtraClientSync.requestLoadedNearPlayer();
@@ -35,7 +35,7 @@ public final class FillingHandshakeClient implements ClientModInitializer {
             FillingHandshakePayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
                     checkMismatch(payload.bits());
-                    FillingSyncState.update(FillingHandshake.hasFilling(payload.bits()));
+                    FillingSyncState.update(payload.bits());
                     if (FillingHandshake.hasFilling(payload.bits())
                         && org.liquidphase.LiquidPhaseConfig.get().fillingEnabled) {
                         FillingExtraClientSync.requestLoadedNearPlayer();

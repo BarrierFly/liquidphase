@@ -87,6 +87,8 @@
 - 手持水/熔岩"液体物品"右键 → 像放方块一样放液体：对可含水方块写入填充/含水，对空气放流体，
   消耗 1 个、不返还空桶。合成/其他消耗也不再返还空桶。
 - 装了 mod 的客户端手持空桶时，准星会对液体启用流体射线（原版射线打不中液体）。
+- 水桶/熔岩桶显示成本 mod 的“液体物品”（水滴图标 + 名称“水”/“熔岩”）只在握手确认服务端启用功能三后生效；
+  连没有安装本 mod 的服务器（或服务端/本地关闭 `liquidInteraction`）时，它们仍显示原版水桶/熔岩桶的图标与名称。
 - 创造模式：仍只有空桶能挖，挖不掉落；放置不消耗。
 
 ---
@@ -249,6 +251,8 @@ pouring a liquid item into an empty/partially filled cauldron still fills it but
 Left-click liquids with an **empty bucket** to instantly mine them and **drop the liquid item**; right-click with a water/lava liquid item
 to place liquid like a block (**one consumed, no bucket returned**, and no remainder in recipes). A modded client enables fluid rays for the
 crosshair while holding an empty bucket. Creative mode keeps bucket-only mining with no drops and free placement.
+The water/lava bucket liquid-item appearance (droplet icon and the names "Water"/"Lava") only applies after the handshake confirms feature 3
+on the server; connecting to a server without this mod (or with `liquidInteraction` off) keeps the vanilla bucket icon and name.
 
 ### Both sides vs server only
 

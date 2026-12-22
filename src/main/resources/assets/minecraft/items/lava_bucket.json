@@ -1,6 +1,15 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "liquidphase:item/liquid_lava"
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "liquidphase:item/liquid_lava"
+      },
+      {
+        "type": "minecraft:model",
+        "model": "liquidphase:item/vanilla_lava_bucket"
+      }
+    ]
   }
 }

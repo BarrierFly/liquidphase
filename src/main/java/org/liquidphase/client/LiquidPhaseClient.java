@@ -28,8 +28,10 @@ public final class LiquidPhaseClient implements ClientModInitializer {
         // 方案 C：按坐标发射红石外壳/计划刻元件几何。
         //? if 1.19.4 || 1.20.1 || 1.21.1 {
         /*FillingDynamicModelLegacy.register();
+        BucketItemModelLegacy.register();
          *///?} else {
         FillingDynamicModelModern.register();
+        BucketItemModelModern.register();
         //?}
     }
 }

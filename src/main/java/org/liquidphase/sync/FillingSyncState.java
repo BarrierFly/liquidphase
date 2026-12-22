@@ -22,6 +22,7 @@ import net.minecraft.world.level.Level;
 public final class FillingSyncState {
 
     private static volatile boolean serverSupportsFillings;
+    private static volatile boolean serverSupportsLiquidInteraction;
 
     private FillingSyncState() {
     }
@@ -31,13 +32,20 @@ public final class FillingSyncState {
         return serverSupportsFillings;
     }
 
+    /** {@return whether the connected server announced feature 3 (liquid items) support} */
+    public static boolean serverSupportsLiquidInteraction() {
+        return serverSupportsLiquidInteraction;
+    }
+
     /** Reset on disconnect/reconnect so one server's state never leaks into the next. */
     public static void reset() {
         serverSupportsFillings = false;
+        serverSupportsLiquidInteraction = false;
     }
 
-    static void update(boolean supported) {
-        serverSupportsFillings = supported;
+    static void update(int bits) {
+        serverSupportsFillings = FillingHandshake.hasFilling(bits);
+        serverSupportsLiquidInteraction = FillingHandshake.hasLiquidInteraction(bits);
     }
 
     /**

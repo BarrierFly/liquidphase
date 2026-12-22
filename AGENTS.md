@@ -260,6 +260,7 @@ python tools/audit_host_coverage.py "<guardian 仓库路径>" .
 | 全部填充宿主状态强制 MODEL | `mixin/FillingRenderShapeMixin`（状态级 `RETURN`，见下） |
 | filling-only 状态变化重画门 | `mixin/client/FillingRequiresRenderMixin`（`ModelManager.requiresRender` 的 `RETURN` 补 true；六版本同一目标，常驻 `liquidphase.mixins.json`） |
 | 双端能力握手 | `sync/FillingHandshake.java` + `sync/FillingHandshakeClient.java` + `sync/FillingSyncState.java` |
+| 液体物品桶外观回退（0.3.2） | `client/BucketLiquidAppearance.java`（`liquidInteraction` + 握手位） + `client/BucketItemModelLegacy.java`（≤1.21.1 `resolveModel` 包装 `minecraft:item/*_bucket`）/ `client/BucketItemModelModern.java`（1.21.10+ `composite` 模型里选液体/原版子模型） + `mixin/client/BucketItemNameMixin.java`（原版/液体名称切换，不再覆盖 `assets/minecraft/lang`） |
 
 **一致性（同格只表达一种填充）**：
 

@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.block.BlockModelShaper;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.block.model.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
@@ -33,6 +34,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -48,6 +53,8 @@ import org.liquidphase.filling.FillingTargeting;
 import org.liquidphase.redstone.RedstoneBlocks;
 import org.liquidphase.sync.FillingExtraClientSync;
 import org.liquidphase.sync.FillingExtraSync;
+import org.liquidphase.sync.FillingHandshake;
+import org.liquidphase.sync.FillingSyncState;
 
 /**
  * 客户端渲染回归：含红石填充的**栅栏**必须真的画得出来。
@@ -219,12 +226,70 @@ public final class FenceRedstoneRenderTest implements FabricClientGameTest {
             shot(context, sp, bright.offset(36, 0, 30), 2.0, 1.4, 2.6, 0.5, 0.6, 1.0,
                 "overlay_translucency");
 
+            for (String line : runBucketAppearanceRegression(context)) {
+                LiquidPhase.LOGGER.info("[gametest] {}", line);
+                if (line.contains("FAIL")) {
+                    failures.add(line);
+                }
+            }
+
             if (!failures.isEmpty()) {
                 throw new AssertionError("fence redstone filling rendering broken:\n  "
                         + String.join("\n  ", failures));
             }
             LiquidPhase.LOGGER.info("[gametest] fence redstone filling renders: host + shell quads, non-SOLID "
                     + "layer, shell inside block bounds");
+        }
+    }
+
+    /**
+     * 0.3.2 回归：液体桶外观/名称必须跟随握手状态。单人集成服握手后应显示本 mod 的液体物品；
+     * 复位成“不支持”后应回到原版水桶/熔岩桶模型与名称，而不是继续显示散装液体滴。
+     */
+    private static List<String> runBucketAppearanceRegression(ClientGameTestContext context) {
+        List<String> out = new ArrayList<>();
+        context.runOnClient(client -> {
+            if (!BucketLiquidAppearance.useLiquidItem()) {
+                out.add("bucket appearance FAIL singleplayer handshake did not enable liquid items");
+            }
+            checkBucketAppearance(client, Items.WATER_BUCKET, "liquid_water", "Water", out, "modded water");
+            checkBucketAppearance(client, Items.LAVA_BUCKET, "liquid_lava", "Lava", out, "modded lava");
+
+            FillingSyncState.reset();
+            if (BucketLiquidAppearance.useLiquidItem()) {
+                out.add("bucket appearance FAIL reset left liquid item appearance enabled");
+            }
+            checkBucketAppearance(client, Items.WATER_BUCKET, "water_bucket", "Water Bucket", out, "vanilla water");
+            checkBucketAppearance(client, Items.LAVA_BUCKET, "lava_bucket", "Lava Bucket", out, "vanilla lava");
+
+            try {
+                java.lang.reflect.Method update = FillingSyncState.class.getDeclaredMethod("update", int.class);
+                update.setAccessible(true);
+                update.invoke(null, FillingHandshake.currentBits());
+            } catch (ReflectiveOperationException e) {
+                out.add("bucket appearance FAIL could not restore handshake state: " + e);
+            }
+            if (out.stream().noneMatch(line -> line.contains("FAIL"))) {
+                out.add("bucket appearance: modded liquid models/names, vanilla bucket models/names");
+            }
+        });
+        return out;
+    }
+
+    private static void checkBucketAppearance(Minecraft client, Item item, String expectedSprite,
+                                              String expectedName, List<String> out, String label) {
+        ItemStack stack = new ItemStack(item);
+        ItemStackRenderState state = new ItemStackRenderState();
+        client.getItemModelResolver().updateForNonLiving(state, stack, ItemDisplayContext.GUI, client.player);
+        TextureAtlasSprite sprite = state.pickParticleIcon(RandomSource.create(1L));
+        String spriteName = sprite == null ? "" : sprite.contents().name().toString();
+        if (!spriteName.contains(expectedSprite)) {
+            out.add("bucket appearance FAIL " + label + " sprite=" + spriteName
+                + " expected contains " + expectedSprite);
+        }
+        String name = stack.getHoverName().getString();
+        if (!expectedName.equals(name)) {
+            out.add("bucket appearance FAIL " + label + " name=" + name + " expected " + expectedName);
         }
     }
 
